@@ -2,9 +2,9 @@
 
 # A³I — Akademik Asistan AI
 
-![versiyon](https://img.shields.io/badge/versiyon-3.1.0-blue?style=flat-square)
+![versiyon](https://img.shields.io/badge/versiyon-3.2.0-blue?style=flat-square)
 ![lisans](https://img.shields.io/badge/lisans-CC%20BY--NC%204.0-gray?style=flat-square)
-![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgray?style=flat-square)
+![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgray?style=flat-square)
 ![claude](https://img.shields.io/badge/Claude%20Code%20üzerine-kurulu-orange?style=flat-square)
 [![x](https://img.shields.io/badge/takip%20et-%40sungurulol-black?style=flat-square&logo=x)](https://x.com/sungurulol)
 
@@ -44,7 +44,7 @@ Uzun bir işe başlamadan önce A³I size birkaç şıklı soru sorar; böylece 
 | ❓ | **Yönlendirici Sorular** | Uzun metin yerine, işe başlamadan önce en fazla 3 şıklı soru — her birinde "Diğer" alanıyla |
 | 🧠 | **Model ve Çaba Kontrolü** | Opus 5 / Sonnet 5 / Haiku 4.5 ve düşünme çabası sohbet ortasında değiştirilebilir; oturum devam ettiği için bağlam korunur |
 | 📄 | **DOCX · PDF · PPTX Çıktısı** | LaTeX kalitesinde akademik format, içeriğe dokunulmadan — ve her mesaj sunuma çevrilebilir |
-| 📁 | **Dosyalar Bölümü** | Asistanın ürettiği her dosya saklanır ve kenar çubuğundan indirilir, türüne göre renklenir |
+| 📁 | **Dosyalar Bölümü** | Asistanın ürettiği her dosya saklanır ve kenar çubuğundan indirilir, türüne göre renklenir. Belgeler içeriğin başlığıyla adlandırılır (ör. "Kentsel Dönüşüm ve Mekânsal Adalet.docx") |
 | 📎 | **Akıllı Dosya İşleme** | PDF'ler [opendataloader-pdf](https://github.com/opendataloader-project/opendataloader-pdf) ile ayrıştırılır (kıyaslamalarda 1. sırada); standarda uymayan PDF'ler önce otomatik onarılır. DOCX/PPTX/XLSX/CSV/TXT/MD için MarkItDown. Dosya başına 200 MB'a kadar; kitap gibi uzun belgelerin tamamı Claude'a açılır. Sürükle-bırak destekli |
 | 💬 | **Canlı Streaming** | Token'lar üretilirken görünür; durum göstergesi yüzer, sayfayı hiç kaydırmaz |
 | 💾 | **Yerel Bellek** | Sohbetler `Chats/` klasörüne kaydedilir; sabitleme ve başlık + mesaj içeriğinde arama |
@@ -85,11 +85,22 @@ Git kullanmıyorsanız GitHub'da **Code → Download ZIP** ile de indirebilirsin
 > "Windows bilgisayarınızı korudu" uyarısı çıkarsa **Ek bilgi → Yine de çalıştır** deyin.  
 > Kurulumu A³I'yı kullanacağınız Windows hesabıyla yapın; Claude Code ve oturum o hesaba kurulur.
 
+### Linux
+
+```bash
+# Linux/ klasöründe bir terminal açın ve çalıştırın:
+bash kurulum.sh
+```
+
+> Ubuntu, Debian, Linux Mint, Pop!_OS, Fedora, RHEL/Rocky/Alma, Arch, Manjaro ve openSUSE desteklenir (apt, dnf, pacman, zypper). Betiği `sudo` ile **değil**, kendi kullanıcınızla çalıştırın; program kurmak gerektiğinde **sudo** şifreniz ayrıca istenir.  
+> Kurulum uygulama menüsüne ve masaüstüne **A³I — Akademik Asistan** kısayolu ekler; sonraki açılışlarda terminal gerekmez.
+
 > **Gereksinim:** [Claude](https://claude.ai) hesabı gereklidir. Claude Pro veya Max planı önerilir.
 
 Kurulum otomatik olarak kurar:
-- **macOS:** Homebrew · Git · Node.js · Python · MarkItDown · pikepdf · Java (Temurin) · Claude Code
+- **macOS:** Homebrew · Git · Node.js · Python · MarkItDown · pikepdf · Java (Temurin) · Claude Code · Google Chrome (PDF çıktısı için; tarayıcı yoksa sorulur)
 - **Windows:** Git · Node.js · Python · MarkItDown · pikepdf · Java (Temurin) · Claude Code — Windows'ta hazır gelen **winget** ile (winget yoksa Chocolatey ile)
+- **Linux:** Git · Node.js · Python · MarkItDown · pikepdf · Java (OpenJDK) · Chromium (PDF çıktısı için; tarayıcı yoksa sorulur) · Claude Code — dağıtımın paket yöneticisiyle; depodaki Node.js eskiyse resmi LTS sürümü, Python eksikse [uv](https://github.com/astral-sh/uv) kullanıcı klasörüne kurulur
 
 > PDF ayrıştırıcısı Java 11+ gerektirir; kurulum bunu sizin için yapar, elle bir adım yok.
 
@@ -103,12 +114,16 @@ baslat.command dosyasına çift tıklayın
 
 # Windows
 baslat.bat dosyasına çift tıklayın
+
+# Linux
+uygulama menüsünden ya da masaüstünden "A³I — Akademik Asistan"ı açın
+# (ya da terminalde: bash baslat.sh)
 ```
 
 Tarayıcı otomatik olarak `http://localhost:3000` adresinde açılır.  
 Her başlatmada A³I **kendini son sürüme günceller** (kurulum değiştiyse yeniden çalıştırır), akademik skill dosyalarını **otomatik günceller** ve Claude oturumunuzu **otomatik yeniler**. Güncelleme yalnızca program dosyalarını değiştirir; **sohbetleriniz ve ürettiğiniz dosyalar silinmez**.
 
-Durdurmak için pencereyi kapatın (macOS'ta `Ctrl+C` da olur).
+Durdurmak için pencereyi kapatın (macOS ve Linux'ta `Ctrl+C` da olur).
 
 ---
 
@@ -141,19 +156,19 @@ PDF                          → opendataloader-pdf (Java) ─┐
 DOCX / PPTX / XLSX / TXT / MD → MarkItDown (.venv) ─────────┴→ temiz Markdown → prompt'a enjekte edilir
 
 Üretilen dosyalar → downloads/ → kenar çubuğundaki Dosyalar bölümü
-PDF çıktısı       → Chrome (Windows'ta yoksa Edge) ile HTML'den
+PDF çıktısı       → Chrome/Chromium (Windows'ta yoksa Edge) ile HTML'den
 ```
 
 ---
 
 ## Gereksinimler
 
-| | macOS | Windows |
-|---|---|---|
-| İşletim Sistemi | macOS 12+ | Windows 10/11 |
-| Otomatik Kurulan | Homebrew, Git, Node.js 18+, Python 3.10+, MarkItDown, pikepdf, Java 11+, Claude Code | winget (yoksa Chocolatey), Git, Node.js 18+, Python 3.10+, MarkItDown, pikepdf, Java 11+, Claude Code |
-| PDF Çıktısı İçin | Google Chrome | Chrome veya Edge (Windows'ta hazır gelir) |
-| Hesap | Claude Pro / Max | Claude Pro / Max |
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| İşletim Sistemi | macOS 12+ | Windows 10/11 | Ubuntu 22.04+, Debian 12+, Fedora, RHEL 9+, Arch, openSUSE (x86_64 / arm64) |
+| Otomatik Kurulan | Homebrew, Git, Node.js 18+, Python 3.10+, MarkItDown, pikepdf, Java 11+, Claude Code | winget (yoksa Chocolatey), Git, Node.js 18+, Python 3.10+, MarkItDown, pikepdf, Java 11+, Claude Code | Git, Node.js 18+, Python 3.10+, MarkItDown, pikepdf, Java 11+, Chromium, Claude Code |
+| PDF Çıktısı İçin | Chrome, Edge ya da Brave (yoksa kurulum Chrome'u önerir) | Chrome veya Edge (Windows'ta hazır gelir) | Chrome, Chromium, Edge ya da Brave (yoksa kurulum Chromium'u önerir) |
+| Hesap | Claude Pro / Max | Claude Pro / Max | Claude Pro / Max |
 
 ---
 
@@ -161,19 +176,67 @@ PDF çıktısı       → Chrome (Windows'ta yoksa Edge) ile HTML'den
 
 | Sorun | Çözüm |
 |---|---|
-| "Kurulum bulunamadı" / "Claude Code bulunamadı" | Önce `kurulum.command` / `kurulum.bat` çalıştırın. Kurulumdan hemen sonraysa pencereyi kapatıp yeniden açın. |
+| "Kurulum bulunamadı" / "Claude Code bulunamadı" | Önce `kurulum.command` / `kurulum.bat` / `bash kurulum.sh` çalıştırın. Kurulumdan hemen sonraysa pencereyi kapatıp yeniden açın. |
 | "3000 portu başka bir program tarafından kullanılıyor" | 3000 portunu kullanan programı (ör. başka bir geliştirme sunucusu) kapatın. A³I yalnızca kendi eski sunucusunu kapatır. |
 | PDF yüklenmiyor | Java 11+ gerekir. Kurulumu yeniden çalıştırın ya da [adoptium.net](https://adoptium.net)'ten kurun. |
 | "PDF'ten metin çıkarılamadı" | PDF taranmış (görüntü) olabilir; metni seçilebilen bir PDF yükleyin ya da önce OCR'dan geçirin. |
 | "Dosya çok büyük" | Dosya başına sınır 200 MB. Büyük PDF'leri bölerek yükleyin. |
 | Word / Excel / PowerPoint yüklenmiyor | MarkItDown kurulamamış olabilir; kurulumu yeniden çalıştırın ve "MarkItDown" adımındaki uyarıya bakın. |
-| PDF çıktısı gelmiyor, yalnızca DOCX var | macOS'ta Google Chrome kurun. |
+| PDF çıktısı gelmiyor, yalnızca DOCX var | macOS'ta Google Chrome, Linux'ta Chrome ya da Chromium kurun. |
 | Windows'ta kurulum yönetici izni istiyor | Programları kurmak için gereklidir; izni onaylayın. Kurulumu A³I'yı kullanacağınız hesapla yapın. |
 | Windows'ta kurulum bir adımda donmuş gibi duruyor | İndirme sürüyordur, bekleyin. Pencerenin içine tıkladıysanız kurulum durur; **Enter**'a basınca devam eder. |
+| Linux'ta `.sh` dosyası çift tıklayınca düzenleyicide açılıyor | Kurulumu terminalde `bash kurulum.sh` ile çalıştırın; sonrasında uygulama menüsündeki ya da masaüstündeki A³I kısayolunu kullanın. |
+| Linux'ta masaüstü kısayolu açılmıyor | GNOME'da kısayola sağ tıklayıp **Başlatmaya İzin Ver**'i seçin. |
+| "Bu betiği sudo ile değil, kendi kullanıcınızla çalıştırın" | `sudo` olmadan `bash kurulum.sh` ile çalıştırın. sudo ile kurulan her şey root kullanıcısına gider ve A³I'yı açan kullanıcı onları bulamaz. |
+| Linux'ta kurulum "sudo bulunamadı" diyor | Sistem paketleri için sudo yetkisi gerekir. Yöneticinizden yetki isteyin ya da eksik paketleri (git, curl, Java, Chromium) yöneticiye kurdurun; Node.js ve Python sudo olmadan da kurulur. |
 
 ---
 
 ## Sürüm Notları
+
+### v3.2.0
+
+**Linux desteği**
+- A³I artık **Linux**'ta da çalışıyor; macOS ve Windows'taki özelliklerin hepsi aynen var (aynı sunucu ve arayüz dosyaları): otomatik güncelleme, ZIP kurulumunu güncellenebilir hale getirme, PDF onarımı, MarkItDown, DOCX/PDF/PPTX çıktısı, skill güncellemeleri
+- `Linux/kurulum.sh` apt, dnf, pacman ve zypper kullanan dağıtımları tanır. Depodaki Node.js 18'den eskiyse resmi Node.js LTS kullanıcı klasörüne kurulur (SHA-256 doğrulamalı, sudo gerekmez); Python eksik ya da eskiyse uv kullanılır
+- PDF çıktısı için Chrome/Chromium/Edge/Brave aranır (Ubuntu'nun snap Chromium'u dahil); hiçbiri yoksa Chromium kurulması önerilir
+- Kurulum ve başlatma `sudo` ile çalıştırılırsa durup uyarır (yoksa her şey root kullanıcısına kurulur)
+
+**macOS ve kurulum düzeltmeleri**
+- macOS'ta da PDF çıktısı için tarayıcı aranıyor; Chrome, Edge ya da Brave yoksa kurulum Google Chrome'u öneriyor (önceden Safari kullananlar PDF çıktısını sessizce kaybediyordu). Brave artık tanınıyor
+- macOS kurulumu Claude Code'u gereksiz yere iki kez (resmi kurulum + npm) kurmuyor
+- Bu sürümde macOS kurulumu değiştiği için güncellemeden sonraki ilk açılışta kurulum bir kez yeniden çalışır; kurulu olan adımlar atlanır
+- Uygulama menüsüne ve masaüstüne **A³I — Akademik Asistan** kısayolu eklenir; macOS ve Windows'taki gibi çift tıklayarak açılır
+
+**Anlamlı dosya adları** (üç işletim sisteminde)
+- İndirilen DOCX/PDF ve sunumlar artık rastgele kimlikle (`a3i-3f9a2c1b.docx`) değil, **içeriğin başlığıyla** adlandırılıyor: `Kentsel Dönüşüm ve Mekânsal Adalet - İstanbul Örneği.docx`, `… - Sunum.pptx`. "Özet", "Giriş" gibi bölüm başlıkları ad olarak kullanılmaz; başlık yoksa `A3I Belge 2026-10-29 14.32`
+- Aynı ad varsa rastgele ek yerine `(2)`, `(3)` ekleniyor; DOCX ve PDF aynı adı paylaşıyor
+- Asistanın ürettiği dosyalarda da `output.docx` gibi anlamsız adlar yerine başlıktan türetilmiş adlar kullanılıyor
+- Adlar üç sistemde de geçerli: Windows'un yasak karakterleri ve ayrılmış adları (CON, NUL…) temizleniyor, Türkçe karakterler korunuyor
+- Adında boşluk ya da `#` gibi karakterler olan dosyaların indirilememesi düzeltildi
+- Başlığı olmayan metinler tarih yerine sohbetin başlığıyla adlandırılıyor; asistan bir dosyaya `output.docx`, `sunum_v2.pptx` gibi anlamsız bir ad verirse ad, dosyanın kendi başlığından ya da sohbetin konusundan türetiliyor (ör. `Kentsel Dönüşüm Raporu - Sunum.pptx`)
+
+**Sohbet bağlamı düzeltmeleri** (üç işletim sisteminde)
+- **Sohbetler birbirine karışıyordu:** geçmişten başka bir sohbet açılıp mesaj yazılınca mesaj önceki sohbetin asistanına gidiyor, asistan açılan sohbeti değil öncekini "hatırlıyordu". Sohbet değiştirilince önceki oturum kapatılıyor ve açılan sohbetin geçmişi yeni oturuma veriliyor
+- **"Durdur"dan sonra asistan konuşmayı unutuyordu;** oturum kapandığında ya da uygulama yeniden başladığında da aynısı oluyordu. Artık bu durumlarda geçmiş bir sonraki mesajla yeniden veriliyor; bağlantı kopup aynı oturuma dönüldüğünde ise gereksiz yere tekrar gönderilmiyor
+- Yeni bir sohbetin ikinci mesajında ilk konuşmanın tamamı gereksiz yere yeniden gönderiliyordu (uzun yanıtlarda ciddi token israfı); düzeltildi
+- Model değiştirirken önceki oturum sürdürülemezse yeni oturuma konuşma geçmişi veriliyor; önceden bağlam kayboluyordu
+
+**Dosya üretim düzeltmeleri** (üç işletim sisteminde)
+- **DOCX/PDF'te metin kaybı düzeltildi:** `x<y`, `<Kurum Adı>` gibi ifadeler etiket sanılıyor, cümlenin geri kalanı belgeden siliniyordu. Ayrıca numaralı listeler artık numaralı kalıyor, kod bloklarındaki `*` korunuyor, tablolarda boş hücre sütunları kaydırmıyor, `#####` başlıkları ve bağlantılar dönüştürülüyor
+- Model ya da mod değiştirildiğinde veya eski bir sohbete dönüldüğünde asistanın ürettiği dosyalar Dosyalar bölümünde `(2)`, `(3)` diye yinelenmiyor
+- Asistanın sonradan güncellediği dosya (ör. "sonuç bölümü ekle") Dosyalar bölümündeki eski sürümün yerine geçiyor; önceden eski sürüm kalıyordu
+- Dışa aktarılan DOCX/PDF'ler artık 1 saat sonra silinmiyor; diğer dosyalar gibi Dosyalar bölümünde kalıyor
+
+**Dosya okuma düzeltmeleri** (üç işletim sisteminde)
+- **Türkçe Windows metinleri bozuluyordu:** Notepad'in "ANSI" kaydı ve Türkçe Excel'in CSV dışa aktarması (cp1254) Çince karakterlere dönüşüyordu. Metin dosyaları artık kodlamaları (UTF-8, UTF-16, cp1254) tanınarak okunuyor; `;` ayraçlı CSV'ler doğru aktarılıyor
+- **Taranmış PDF'ler fark edilmiyordu:** PDF'teki resimler metne kırık `![](…png)` bağlantıları olarak ekleniyor, yalnızca görüntüden oluşan PDF "okundu" sayılıyordu. Resimler artık metne eklenmiyor; taranmış PDF'te "metin çıkarılamadı" uyarısı veriliyor
+- PDF'lerdeki bitişik harfler (`ﬁ`, `ﬂ`) normal harflere çevriliyor ("Graﬁk" → "Grafik")
+- Boş dosya için yanıltıcı "MarkItDown kurulu olmayabilir" yerine "Dosya boş" deniyor; MarkItDown kuruluyken okunamayan dosya için "bozuk ya da parola korumalı olabilir" deniyor
+- Eski Office biçimlerinde (`.doc`, `.xls`, `.ppt`) dosyanın yeni biçimde kaydedilmesi öneriliyor
+- Kayıtlı bir sohbette yarım yazılmış tek bir satır (ör. bilgisayar kapanırken) sohbetin tamamını boş gösteriyordu; artık yalnızca o satır atlanıyor
+- Yükleme sırasında uygulama kapanırsa kalan geçici dosyalar açılışta temizleniyor
+- Hiç çalışmayan eski kod temizlendi (eski DOCX/HTML üreticileri, ulaşılamayan olay dalları, kullanılmayan bağlantı kaydı ve arayüz stilleri; ~110 satır)
 
 ### v3.1.0
 

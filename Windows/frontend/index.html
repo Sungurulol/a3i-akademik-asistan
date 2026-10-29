@@ -114,8 +114,6 @@ button{background:none;border:none;cursor:pointer}
 ::selection{background:var(--accent-soft)}
 
 /* Ortak: basınca anında geri bildirim (pointer-down'da, bırakınca değil) */
-.press{transition:transform 100ms ease-out}
-.press:active{transform:scale(.97)}
 
 /* ── Uygulama kabuğu ─────────────────────────────────────── */
 .app{display:flex;height:100vh;position:relative}
@@ -780,7 +778,7 @@ button{background:none;border:none;cursor:pointer}
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.01ms !important;animation-iteration-count:1 !important}
   .scroll{scroll-behavior:auto}
-  .press:active,.chip:active,.act:active,.btn:active,.send:active,.icon-btn:active{transform:none}
+  .chip:active,.act:active,.btn:active,.send:active,.icon-btn:active{transform:none}
 }
 
 /* Dar pencere — kenar çubuğu akışta kalır, yalnızca daralır */
@@ -1585,16 +1583,21 @@ const OK_EXT = ['.pdf','.docx','.pptx','.xlsx','.csv','.txt','.md'];
 const MAX_UPLOAD_MB = 200;   // server.js'deki MAX_UPLOAD_MB ile aynı olmalı
 function addFiles(files){
   let skipped = 0;
-  const tooBig = [];
+  const tooBig = [], eskiOffice = [];
   for (const f of files){
     const ok = OK_EXT.some(x => f.name.toLowerCase().endsWith(x));
-    if (!ok){ skipped++; continue; }
+    if (!ok){
+      if (/\.(doc|xls|ppt)$/i.test(f.name)) eskiOffice.push(f.name);
+      else skipped++;
+      continue;
+    }
     if (f.size > MAX_UPLOAD_MB * 1024 * 1024){ tooBig.push(f.name); continue; }
     if (attachedFiles.find(a => a.name === f.name && a.size === f.size)) continue;
     attachedFiles.push(f);
   }
   renderFiles();
   if (tooBig.length) showToast(`${tooBig.join(', ')}: dosya çok büyük (en fazla ${MAX_UPLOAD_MB} MB)`);
+  else if (eskiOffice.length) showToast(`${eskiOffice.join(', ')}: eski Office biçimi okunamıyor; Word/Excel/PowerPoint'te .docx/.xlsx/.pptx olarak kaydedip yükleyin`);
   else if (skipped) showToast(`${skipped} dosya desteklenmiyor (PDF, DOCX, PPTX, XLSX, CSV, TXT, MD)`);
 }
 function renderFiles(){
@@ -1854,14 +1857,14 @@ function renderFileList(){
   el.querySelectorAll('.file-row').forEach(row => {
     row.addEventListener('click', e => {
       if (e.target.closest('.act')) return;
-      grab(dosyalar[+row.dataset.i].name);
+      grab(dosyalar[+row.dataset.i].name).catch(err => showToast(err.message));
     });
   });
   el.querySelectorAll('.act').forEach(b => {
     b.addEventListener('click', async e => {
       e.stopPropagation();
       const f = dosyalar[+b.dataset.i];
-      if (b.dataset.act === 'dl') return grab(f.name);
+      if (b.dataset.act === 'dl') return grab(f.name).catch(err => showToast(err.message));
       try {
         await fetch('/api/files/' + encodeURIComponent(f.name), { method:'DELETE' });
         showToast('Dosya silindi');
@@ -2190,7 +2193,9 @@ function submitAnswers(){
    ═══════════════════════════════════════════════════════════ */
 function saveToSession(msg){
   if (activeSessionIdx === -1){
-    sessions.unshift({ id:Date.now().toString(), title:'', msgs:[], loaded:true });
+    // Yeni sohbetin Claude süreci konuşmanın tamamını baştan bilir; geçmişin
+    // mesaja yeniden eklenmesi gerekmez (_contextInjected).
+    sessions.unshift({ id:Date.now().toString(), title:'', msgs:[], loaded:true, _contextInjected:true });
     activeSessionIdx = 0;
   }
   const s = sessions[activeSessionIdx];
@@ -2210,9 +2215,24 @@ function saveToSession(msg){
     saveMsgToDisk(msg.role, msg.text);
   }
 }
+/* Etkin sohbetin Claude süreci konuşmayı artık bilmiyor (süreç kapandı,
+   durduruldu ya da sohbet değiştirildi): bir sonraki mesajla geçmiş yeniden
+   gönderilir (dispatch). */
+function baglamiSifirla(){
+  const s = sessions[activeSessionIdx];
+  if (s) s._contextInjected = false;
+}
+/* Etkin sohbetin başlığı (henüz üretilmediyse boş). Sunucu, Claude'un
+   ürettiği dosyalara ve dışa aktarılan belgelere bağlama uygun ad vermek
+   için kullanır. */
+function aktifSohbetBasligi(){
+  const s = sessions[activeSessionIdx];
+  return s && s.title && s.title !== '…' ? s.title : '';
+}
 function finalizeFolder(s, folderName){
   s.title = folderName; s.id = folderName;
   currentChatFolder = folderName;
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type:'chat_title', title: folderName }));
   renderHistory();
   s.msgs.forEach(m => saveMsgToDisk(m.role, m.text));
   if (claudeSessionId){
@@ -2223,21 +2243,21 @@ function finalizeFolder(s, folderName){
   }
 }
 
-async function getSavedSessionId(folder){
-  if (!folder) return null;
-  try {
-    const res = await fetch(`/api/chats/${encodeURIComponent(folder)}/session-id`);
-    const data = await res.json();
-    return data.sessionId || null;
-  } catch { return null; }
-}
-
-async function loadSession(i){
+async function loadSession(i, { yenidenCiz = false } = {}){
   if (isGenerating){ showToast('Yanıt sürerken sohbet değiştirilemez'); return; }
+  // Başka bir sohbete geçiliyor: önceki sohbetin Claude süreci kapatılır. Yoksa
+  // bu sohbete yazılan mesaj önceki sohbetin sürecine gider ve iki sohbetin
+  // bağlamı karışır. Açılan sohbetin geçmişi ilk mesajla yeni sürece verilir.
+  // (yenidenCiz: bağlantı yenilenince aynı sohbet yalnızca yeniden çizilir.)
+  const gecis = !yenidenCiz && i !== activeSessionIdx;
+  if (gecis){
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type:'new_session' }));
+    claudeSessionId = null;
+  }
   activeSessionIdx = i;
   const s = sessions[i];
   currentChatFolder = s?.id || null;
-  claudeSessionId = await getSavedSessionId(s?.id) || null;
+  if (gecis && s) s._contextInjected = false;
 
   threadEl().innerHTML = '';
   if (!s){ renderHistory(); return; }
@@ -2286,8 +2306,13 @@ function connect(){
       }
     }, 10000);
 
-    if (claudeSessionId) ws.send(JSON.stringify({ type:'rejoin', sessionId: claudeSessionId }));
-    if (activeSessionIdx >= 0 && sessions[activeSessionIdx]?.msgs.length) loadSession(activeSessionIdx);
+    // Sunucu yeniden başladıysa süreç yoktur; "rejoined" gelmezse bir sonraki
+    // mesajla geçmiş yeniden gönderilir.
+    if (claudeSessionId){
+      baglamiSifirla();
+      ws.send(JSON.stringify({ type:'rejoin', sessionId: claudeSessionId }));
+    }
+    if (activeSessionIdx >= 0 && sessions[activeSessionIdx]?.msgs.length) loadSession(activeSessionIdx, { yenidenCiz:true });
   };
 
   ws.onmessage = e => {
@@ -2320,7 +2345,12 @@ function handleMsg(msg){
       }
       break;
 
-    case 'rejoined': break;
+    case 'rejoined': {
+      // Süreç hâlâ çalışıyor ve konuşmayı biliyor.
+      const s = sessions[activeSessionIdx];
+      if (s) s._contextInjected = true;
+      break;
+    }
 
     case 'model_switching':
       setConn('busy', 'Model değiştiriliyor');
@@ -2369,6 +2399,7 @@ function handleMsg(msg){
       finishGroup();
       setConn('down', 'Oturum sonlandı');
       claudeSessionId = null;
+      baglamiSifirla();
       break;
 
     case 'error':
@@ -2390,8 +2421,10 @@ function handleMsg(msg){
 
     case 'stopped':
     case 'session_cleared':
+      // Durdur süreci kapatır; sonraki mesaj yeni bir süreçle başlar.
       finishGroup();
       claudeSessionId = null;
+      baglamiSifirla();
       setConn('active', 'Hazır');
       break;
   }
@@ -2462,7 +2495,7 @@ function dispatch(text, gorunen){
 
   ws.send(JSON.stringify({
     type:'chat', text:contextText, mode:currentMode,
-    model:selModel, effort:selEffort
+    model:selModel, effort:selEffort, baslik: aktifSohbetBasligi()
   }));
 }
 
@@ -2494,7 +2527,7 @@ async function prepareDownload(text, btn){
   try {
     const res = await fetch('/api/prepare-download', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ text })
+      body: JSON.stringify({ text, baslik: aktifSohbetBasligi() })
     });
     const data = await res.json();
     if (data.error) throw new Error(data.error);
@@ -2538,7 +2571,7 @@ async function preparePptx(text, btn){
   try {
     const res = await fetch('/api/prepare-pptx', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ text })
+      body: JSON.stringify({ text, baslik: aktifSohbetBasligi() })
     });
     const data = await res.json();
     if (data.error) throw new Error(data.error);
@@ -2560,7 +2593,10 @@ async function preparePptx(text, btn){
 }
 
 async function grab(file){
-  const res = await fetch('/api/download/' + file);
+  // Ad artık belge başlığından geliyor (boşluk, Türkçe karakter içerebilir);
+  // kodlanmadan URL'ye konursa "#" ya da "?" içeren adlar inmez.
+  const res = await fetch('/api/download/' + encodeURIComponent(file));
+  if (!res.ok) throw new Error(`${file} indirilemedi (${res.status})`);
   const blob = await res.blob();
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);

@@ -2,9 +2,9 @@
 
 # A³I — Akademik Asistan AI
 
-![version](https://img.shields.io/badge/version-3.1.0-blue?style=flat-square)
+![version](https://img.shields.io/badge/version-3.2.0-blue?style=flat-square)
 ![license](https://img.shields.io/badge/license-CC%20BY--NC%204.0-gray?style=flat-square)
-![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgray?style=flat-square)
+![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgray?style=flat-square)
 ![claude](https://img.shields.io/badge/built%20on-Claude%20Code-orange?style=flat-square)
 [![x](https://img.shields.io/badge/follow-%40sungurulol-black?style=flat-square&logo=x)](https://x.com/sungurulol)
 
@@ -44,7 +44,7 @@ Before starting a long task, A³I asks a few multiple-choice questions so the re
 | ❓ | **Guided Questions** | Instead of a wall of prose, A³I asks up to 3 multiple-choice questions — each with a free-text option — before it starts |
 | 🧠 | **Model & Effort Control** | Switch between Opus 5 / Sonnet 5 / Haiku 4.5 and thinking effort mid-conversation; the session is resumed, so context is kept |
 | 📄 | **DOCX · PDF · PPTX Export** | LaTeX-quality academic formatting, content untouched — and any message can be turned into a slide deck |
-| 📁 | **Files Pane** | Every file the assistant produces is kept and downloadable from the sidebar, colour-coded by type |
+| 📁 | **Files Pane** | Every file the assistant produces is kept and downloadable from the sidebar, colour-coded by type. Documents are named after their title (e.g. "Urban Renewal and Spatial Justice.docx") |
 | 📎 | **Smart File Processing** | PDFs are parsed by [opendataloader-pdf](https://github.com/opendataloader-project/opendataloader-pdf) (#1 in extraction benchmarks); non-conforming PDFs are repaired automatically first. DOCX/PPTX/XLSX/CSV/TXT/MD via MarkItDown. Up to 200 MB per file; long documents such as books are fully available to Claude. Drag & drop supported |
 | 💬 | **Live Streaming** | Real-time token streaming with a floating activity indicator that never shifts the page |
 | 💾 | **Local Memory** | Conversations saved to `Chats/`, with pinning and full-text search across titles and messages |
@@ -85,11 +85,22 @@ Without Git you can use **Code → Download ZIP** on GitHub; on first launch A³
 > If you see "Windows protected your PC", click **More info → Run anyway**.  
 > Run the setup from the Windows account you will use A³I with; Claude Code and its login are installed per user.
 
+### Linux
+
+```bash
+# Open a terminal in the Linux/ folder and run:
+bash kurulum.sh
+```
+
+> Supports Ubuntu, Debian, Linux Mint, Pop!_OS, Fedora, RHEL/Rocky/Alma, Arch, Manjaro and openSUSE (apt, dnf, pacman, zypper). Run the script as your own user, **not** with `sudo`; your **sudo** password is asked separately when packages need to be installed.  
+> Setup adds an **A³I — Akademik Asistan** launcher to the application menu and the desktop, so no terminal is needed afterwards.
+
 > **Requirements:** A [Claude](https://claude.ai) account is required. Claude Pro or Max plan is recommended.
 
 The installer automatically sets up:
-- **macOS:** Homebrew · Git · Node.js · Python · MarkItDown · pikepdf · Java (Temurin) · Claude Code
+- **macOS:** Homebrew · Git · Node.js · Python · MarkItDown · pikepdf · Java (Temurin) · Claude Code · Google Chrome (for PDF export; asked if no browser is found)
 - **Windows:** Git · Node.js · Python · MarkItDown · pikepdf · Java (Temurin) · Claude Code — via the built-in **winget** (Chocolatey if winget is missing)
+- **Linux:** Git · Node.js · Python · MarkItDown · pikepdf · Java (OpenJDK) · Chromium (for PDF export; asked if no browser is found) · Claude Code — via the distribution's package manager; if its Node.js is too old the official LTS, and if Python is missing [uv](https://github.com/astral-sh/uv), is installed into your home folder
 
 > Java 11+ is required by the PDF parser and is installed for you — no manual step.
 
@@ -103,12 +114,16 @@ double-click baslat.command
 
 # Windows
 double-click baslat.bat
+
+# Linux
+open "A³I — Akademik Asistan" from the application menu or the desktop
+# (or in a terminal: bash baslat.sh)
 ```
 
 The browser opens automatically at `http://localhost:3000`.  
 On every launch A³I **updates itself to the latest version** (re-running the installer if it changed), **auto-updates the academic skill files** and **refreshes your Claude session**. Updates only replace program files; **your chats and generated files are never deleted**.
 
-To stop it, close the window (or press `Ctrl+C` on macOS).
+To stop it, close the window (or press `Ctrl+C` on macOS and Linux).
 
 ---
 
@@ -141,19 +156,19 @@ PDF                           → opendataloader-pdf (Java) ─┐
 DOCX / PPTX / XLSX / TXT / MD → MarkItDown (.venv) ─────────┴→ clean Markdown → injected into prompt
 
 Generated files → downloads/ → Files pane in the sidebar
-PDF export      → Chrome (Edge on Windows if Chrome is missing), from HTML
+PDF export      → Chrome/Chromium (Edge on Windows if Chrome is missing), from HTML
 ```
 
 ---
 
 ## Requirements
 
-| | macOS | Windows |
-|---|---|---|
-| OS | macOS 12+ | Windows 10/11 |
-| Auto-installed | Homebrew, Git, Node.js 18+, Python 3.10+, MarkItDown, pikepdf, Java 11+, Claude Code | winget (or Chocolatey), Git, Node.js 18+, Python 3.10+, MarkItDown, pikepdf, Java 11+, Claude Code |
-| For PDF export | Google Chrome | Chrome or Edge (built into Windows) |
-| Account | Claude Pro / Max | Claude Pro / Max |
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| OS | macOS 12+ | Windows 10/11 | Ubuntu 22.04+, Debian 12+, Fedora, RHEL 9+, Arch, openSUSE (x86_64 / arm64) |
+| Auto-installed | Homebrew, Git, Node.js 18+, Python 3.10+, MarkItDown, pikepdf, Java 11+, Claude Code | winget (or Chocolatey), Git, Node.js 18+, Python 3.10+, MarkItDown, pikepdf, Java 11+, Claude Code | Git, Node.js 18+, Python 3.10+, MarkItDown, pikepdf, Java 11+, Chromium, Claude Code |
+| For PDF export | Chrome, Edge or Brave (setup offers Chrome if none) | Chrome or Edge (built into Windows) | Chrome, Chromium, Edge or Brave (setup offers Chromium if none) |
+| Account | Claude Pro / Max | Claude Pro / Max | Claude Pro / Max |
 
 ---
 
@@ -161,19 +176,67 @@ PDF export      → Chrome (Edge on Windows if Chrome is missing), from HTML
 
 | Problem | Fix |
 |---|---|
-| "Kurulum bulunamadı" / "Claude Code bulunamadı" (setup / Claude Code not found) | Run `kurulum.command` / `kurulum.bat` first. If you just installed, close and reopen the window. |
+| "Kurulum bulunamadı" / "Claude Code bulunamadı" (setup / Claude Code not found) | Run `kurulum.command` / `kurulum.bat` / `bash kurulum.sh` first. If you just installed, close and reopen the window. |
 | Port 3000 is used by another program | Close the program using port 3000 (e.g. another dev server). A³I only stops its own previous server. |
 | PDFs won't upload | Java 11+ is required. Re-run setup or install it from [adoptium.net](https://adoptium.net). |
 | "PDF'ten metin çıkarılamadı" (no text in PDF) | The PDF is probably scanned (images only); upload a PDF with selectable text or run OCR first. |
 | "Dosya çok büyük" (file too large) | The limit is 200 MB per file. Split large PDFs before uploading. |
 | Word / Excel / PowerPoint files won't upload | MarkItDown may have failed to install; re-run setup and check the warning in the MarkItDown step. |
-| Only DOCX is produced, no PDF | Install Google Chrome on macOS. |
+| Only DOCX is produced, no PDF | Install Google Chrome on macOS, or Chrome/Chromium on Linux. |
 | Windows setup asks for admin rights | Needed to install programs; approve the prompt. Run setup from the account you'll use A³I with. |
 | Windows setup looks frozen on a step | A download is probably still running — wait. If you clicked inside the window, setup pauses; press **Enter** to resume. |
+| On Linux, double-clicking a `.sh` file opens a text editor | Run setup in a terminal with `bash kurulum.sh`; afterwards use the A³I launcher in the application menu or on the desktop. |
+| On Linux, the desktop launcher won't start | On GNOME, right-click the launcher and choose **Allow Launching**. |
+| "Bu betiği sudo ile değil…" (don't run with sudo) | Run `bash kurulum.sh` without `sudo`. Anything installed with sudo goes to the root user, and the user who opens A³I can't find it. |
+| On Linux, setup says "sudo bulunamadı" (no sudo) | System packages need sudo. Ask your administrator, or have them install git, curl, Java and Chromium; Node.js and Python are installed without sudo. |
 
 ---
 
 ## Changelog
+
+### v3.2.0
+
+**Linux support**
+- A³I now runs on **Linux** with every macOS/Windows feature intact (same server and UI files): self-update, turning a ZIP download into an updatable install, PDF repair, MarkItDown, DOCX/PDF/PPTX export, skill updates
+- `Linux/kurulum.sh` detects apt, dnf, pacman and zypper distributions. If the distribution's Node.js is older than 18, the official Node.js LTS is installed into the home folder (SHA-256 verified, no sudo); uv is used when Python is missing or too old
+- PDF export looks for Chrome/Chromium/Edge/Brave (including Ubuntu's snap Chromium) and offers to install Chromium if none is found
+- Setup and launch stop with a warning when run with `sudo` (otherwise everything would be installed for the root user)
+
+**macOS and setup fixes**
+- macOS now also checks for a PDF-capable browser; if Chrome, Edge or Brave is missing, setup offers to install Google Chrome (Safari users previously lost PDF export silently). Brave is now recognised
+- macOS setup no longer installs Claude Code twice (official installer + npm)
+- Because macOS setup changed in this release, it re-runs once on the first launch after updating; installed steps are skipped
+- Adds an **A³I — Akademik Asistan** launcher to the application menu and desktop, so it opens with a double-click like on macOS and Windows
+
+**Meaningful file names** (all three operating systems)
+- Downloaded DOCX/PDF files and presentations are named after the **document's title** instead of a random id (`a3i-3f9a2c1b.docx`): `Kentsel Dönüşüm ve Mekânsal Adalet - İstanbul Örneği.docx`, `… - Sunum.pptx`. Section headings such as "Özet"/"Abstract" are skipped; without a title: `A3I Belge 2026-10-29 14.32`
+- Name clashes get `(2)`, `(3)` instead of a random suffix; DOCX and PDF share the same name
+- Files the assistant creates get title-based names instead of `output.docx`
+- Names are valid on all three systems: Windows-forbidden characters and reserved names (CON, NUL…) are removed, Turkish characters are kept
+- Fixed downloads failing for names containing spaces or characters like `#`
+- Texts without a title are named after the chat title instead of a timestamp; if the assistant gives a file a meaningless name such as `output.docx` or `sunum_v2.pptx`, the name is derived from the file's own title or the chat topic (e.g. `Kentsel Dönüşüm Raporu - Sunum.pptx`)
+
+**Chat context fixes** (all three operating systems)
+- **Chats were mixing up:** opening another chat from the history and sending a message delivered it to the previous chat's assistant, which "remembered" the wrong conversation. Switching chats now closes the previous session and gives the opened chat's history to a new one
+- **The assistant forgot the conversation after "Stop",** and likewise when its session ended or the app restarted. The history is now re-sent with the next message in these cases, and not needlessly re-sent when a dropped connection rejoins the same session
+- The second message of a new chat needlessly re-sent the whole first exchange (significant token waste with long answers); fixed
+- If the previous session can't be resumed when switching model, the new session now receives the conversation history; previously the context was lost
+
+**File generation fixes** (all three operating systems)
+- **Fixed text loss in DOCX/PDF:** expressions like `x<y` or `<Kurum Adı>` were treated as HTML tags and the rest of the sentence was dropped. Numbered lists now stay numbered, `*` inside code blocks is kept, empty table cells no longer shift columns, and `#####` headings and links are converted
+- Files created by the assistant are no longer duplicated as `(2)`, `(3)` in the Files pane after switching model or mode, or reopening a chat
+- A file the assistant updates later (e.g. "add a conclusion") replaces the old version in the Files pane; previously the stale version stayed
+- Exported DOCX/PDF files are no longer deleted after one hour; they stay in the Files pane like other files
+
+**File reading fixes** (all three operating systems)
+- **Turkish Windows text was garbled:** Notepad "ANSI" files and Turkish Excel CSV exports (cp1254) turned into Chinese characters. Text files are now decoded by detecting their encoding (UTF-8, UTF-16, cp1254); `;`-separated CSVs come through correctly
+- **Scanned PDFs went unnoticed:** images inside PDFs were added to the text as broken `![](…png)` links, so an image-only PDF counted as "read". Images are no longer added; scanned PDFs now get the "no text could be extracted" warning
+- Ligatures in PDFs (`ﬁ`, `ﬂ`) are expanded to normal letters ("Graﬁk" → "Grafik")
+- Empty files say "Dosya boş" (file is empty) instead of the misleading "MarkItDown may not be installed"; unreadable files with MarkItDown installed are reported as possibly corrupt or password-protected
+- Legacy Office formats (`.doc`, `.xls`, `.ppt`) get a hint to re-save in the new format
+- A single half-written line in a saved chat (e.g. after a power loss) made the whole chat appear empty; now only that line is skipped
+- Temporary upload files left behind by a crash are cleaned up at startup
+- Removed code that never ran (old DOCX/HTML generators, unreachable event branches, an unused connection registry and UI styles; ~110 lines)
 
 ### v3.1.0
 

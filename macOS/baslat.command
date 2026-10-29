@@ -34,6 +34,9 @@ fail_exit() {
   exit 1
 }
 
+# sudo ile açılırsa root kullanıcısının (boş) Claude ayarları kullanılır.
+[ "$(id -u)" = 0 ] && [ -n "$SUDO_USER" ] && fail_exit "A³I'yı sudo ile değil, kendi kullanıcınızla açın."
+
 PORT=3000
 
 # ── Kurulum kontrolü ─────────────────────────

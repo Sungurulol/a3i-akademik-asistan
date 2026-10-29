@@ -9,7 +9,10 @@ SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$SCRIPT_DIR"
 
 # Homebrew ve Claude Code klasörleri PATH'te olmayabilir (yeni kurulum ya da
-# .zprofile yüklenmemiş bir kabuk).
+# .zprofile yüklenmemiş bir kabuk). ~/.local/bin (Claude Code'un resmi
+# kurulumu) yeni bir sistemde henüz yoktur: PATH'e eklenmeden önce oluşturulur,
+# yoksa Claude Code kurulduktan sonra bulunamaz ve gereksiz yere npm ile de kurulur.
+mkdir -p "$HOME/.local/bin"
 for d in "$HOME/.local/bin" /usr/local/bin /opt/homebrew/bin; do
   if [ -d "$d" ]; then
     case ":$PATH:" in *":$d:"*) ;; *) PATH="$d:$PATH" ;; esac
@@ -18,6 +21,17 @@ done
 export PATH
 # git hiçbir zaman ekranda görünmeyen bir kullanıcı adı/şifre sorusunda beklemesin.
 export GIT_TERMINAL_PROMPT=0
+
+# sudo ile çalıştırılırsa her şey root kullanıcısına kurulur (Claude Code,
+# oturum, kısayollar); A³I'yı açan normal kullanıcı bunları bulamaz.
+if [ "$(id -u)" = 0 ] && [ -n "$SUDO_USER" ]; then
+  echo ""
+  echo "  ✗ Bu betiği sudo ile değil, kendi kullanıcınızla çalıştırın:"
+  echo "      kurulum.command dosyasına çift tıklayın"
+  echo "    Program kurmak gerektiğinde şifreniz ayrıca sorulur."
+  echo ""
+  exit 1
+fi
 
 clear
 echo ""
@@ -100,7 +114,7 @@ step "Python & MarkItDown"
 PY=""
 find_python() {
   local c
-  for c in python3.13 python3.12 python3.11 python3.10 python3; do
+  for c in python3.14 python3.13 python3.12 python3.11 python3.10 python3; do
     if command -v "$c" &>/dev/null &&
        "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
       PY="$(command -v "$c")"
@@ -153,6 +167,39 @@ else
   else
     warn "Java kurulamadı — PDF yükleme çalışmayacak"
   fi
+fi
+
+# ── PDF çıktısı için tarayıcı ────────────────
+# DOCX'in yanında PDF de Chrome/Chromium/Edge/Brave ile üretilir (Windows'ta
+# Edge hazır gelir). Safari bunu yapamaz; hiçbiri yoksa Chrome önerilir.
+step "PDF çıktısı (Chrome)"
+browser_ok() {
+  local a
+  for a in "/Applications/Google Chrome.app" "$HOME/Applications/Google Chrome.app" \
+           "/Applications/Chromium.app" "/Applications/Google Chrome Canary.app" \
+           "/Applications/Microsoft Edge.app" "/Applications/Brave Browser.app"; do
+    [ -d "$a" ] && return 0
+  done
+  return 1
+}
+if browser_ok; then
+  ok "Chrome/Edge/Brave bulundu"
+else
+  warn "PDF çıktısı için Chrome, Edge ya da Brave bulunamadı; bunlar olmadan belgeler yalnızca DOCX olarak indirilir."
+  # Büyük bir program olduğu için sorulur; Enter "evet" sayılır.
+  printf "  Google Chrome kurulsun mu? [E/h] "
+  read -r CEVAP
+  case "$CEVAP" in
+    [hHnN]*) warn "Chrome kurulmadı — belgeler yalnızca DOCX olarak indirilecek" ;;
+    *)
+      info "Google Chrome kuruluyor (PDF çıktısı için)..."
+      brew install --cask google-chrome
+      if browser_ok; then
+        ok "Google Chrome kuruldu"
+      else
+        warn "Chrome kurulamadı — belgeler yalnızca DOCX olarak indirilecek"
+      fi ;;
+  esac
 fi
 
 # ── Claude Code ──────────────────────────────

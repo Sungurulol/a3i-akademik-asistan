@@ -6,13 +6,13 @@ const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const { v4: uuidv4 } = require('uuid');
-const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, BorderStyle, UnderlineType } = require('docx');
 const HTMLtoDOCX = require('./node_modules/html-to-docx');
 const { convert: convertPdf } = require('@opendataloader/pdf');
 const os = require('os');
 const { pathToFileURL } = require('url');
 
 const IS_WIN = process.platform === 'win32';
+const IS_MAC = process.platform === 'darwin';
 
 // ── Claude Code çalıştırıcısı ──────────────────────────────────
 // Windows'ta npm ile kurulan claude bir .cmd betiğidir; Node .cmd dosyalarını
@@ -75,9 +75,10 @@ function spawnClaude(args, opts = {}) {
   return proc;
 }
 
-// Windows'ta Java 17 ve öncesi dosyaları sistem kod sayfasıyla (cp1254) yazar;
-// PDF'ten çıkan markdown UTF-8 okunduğu için Türkçe karakterler bozulmasın.
-if (IS_WIN && !process.env.JAVA_TOOL_OPTIONS) {
+// Java 17 ve öncesi dosyaları sistemin kod sayfasıyla yazar: Windows'ta cp1254,
+// Linux'ta dil ayarı UTF-8 değilse ASCII. PDF'ten çıkan markdown UTF-8 okunduğu
+// için Türkçe karakterler bozulmasın. (macOS'ta Java zaten UTF-8 kullanır.)
+if (!IS_MAC && !process.env.JAVA_TOOL_OPTIONS) {
   process.env.JAVA_TOOL_OPTIONS = '-Dfile.encoding=UTF-8';
 }
 
@@ -187,12 +188,8 @@ try {
 // Aktif Claude Code process'leri: wsSessionId -> { proc, sessionId, buffer }
 const activeProcs = new Map();
 
-// Aktif WS bağlantıları: wsId -> ws
-const activeWs = new Map();
-
 wss.on('connection', (ws) => {
   const wsId = uuidv4();
-  activeWs.set(wsId, ws);
   ws.isAlive = true;
   console.log(`[${wsId}] WS bağlantı kuruldu`);
 
@@ -207,19 +204,16 @@ wss.on('connection', (ws) => {
       send(ws, { type: 'pong' });
     } else if (msg.type === 'chat') {
       await handleChat(ws, wsId, msg);
+    } else if (msg.type === 'chat_title') {
+      // Arayüz sohbet başlığını üretince bildirir; dosya adlarına bağlam olur.
+      const entry = activeProcs.get(wsId);
+      if (entry) sohbetBasligiKaydet(entry.sessionId, msg.title);
     } else if (msg.type === 'stop') {
       killProc(wsId);
       send(ws, { type: 'stopped' });
     } else if (msg.type === 'new_session') {
       killProc(wsId);
       send(ws, { type: 'session_cleared' });
-    } else if (msg.type === 'resume') {
-      const entry = activeProcs.get(msg.wsId);
-      if (entry) {
-        activeProcs.set(wsId, entry);
-        entry.ws = ws;
-        send(ws, { type: 'resumed', sessionId: entry.sessionId });
-      }
     } else if (msg.type === 'rejoin') {
       // WS kopup yeniden bağlandı — claudeSessionId ile aktif process bul
       let found = null;
@@ -241,7 +235,6 @@ wss.on('connection', (ws) => {
   });
 
   ws.on('close', () => {
-    activeWs.delete(wsId);
     console.log(`[${wsId}] WS kapandı — process devam ediyor`);
   });
 });
@@ -306,11 +299,14 @@ async function handleChat(ws, wsId, msg) {
     // model/effort/mod üçü de başlatma bayrağı (mod --append-system-prompt'a gömülü),
     // biri değiştiyse süreci yeniden başlat. --resume ile bağlam korunur.
     const prevSessionId = entry.sessionId;
+    const prevHistory = entry.history || [];
     console.log(`[${wsId}] Ayar değişti → yeniden başlatılıyor (${entry.model || 'varsayılan'}/${entry.effort || 'varsayılan'}/${entry.mode || 'modsuz'} → ${model || 'varsayılan'}/${effort || 'varsayılan'}/${mode || 'modsuz'})`);
     send(ws, { type: 'model_switching', model, effort });
     await killProc(wsId);          // eski süreç kapanana kadar bekle (session diske yazılsın)
 
     entry = startClaudeProcess(ws, wsId, mode, { model, effort, resumeSessionId: prevSessionId });
+    // Konuşma kaydı yeni sürece taşınır: --resume tutmazsa bağlam bundan kurulur.
+    entry.history = [...prevHistory];
     // Resume tutmazsa (session bulunamadı vb.) temiz süreçle tekrar denenebilmesi için
     // mesajı sakla — süreç init olmadan kapanırsa 'close' handler'ı devralır.
     entry.retryOpts = { mode, model, effort };
@@ -319,6 +315,8 @@ async function handleChat(ws, wsId, msg) {
     // Reconnect: ws referansını güncelle
     entry.ws = ws;
   }
+
+  sohbetBasligiKaydet(entry.sessionId, msg.baslik);
 
   // User mesajını history'e ekle
   if (!entry.history) entry.history = [];
@@ -478,10 +476,14 @@ DOSYA ÜRETİMİ
 Kullanıcı bir belge/tablo/sunum isterse dosyayı çalışma klasörüne yaz; kullanıcı
 onu arayüzdeki "Dosyalar" bölümünden indirir. Dosya yolunu metin olarak vermen
 yeterli değil — dosyayı gerçekten oluştur.
+Dosya adını içeriğin başlığından türet; Türkçe karakter ve boşluk kullanabilirsin
+(ör. "Kentsel Dönüşüm Literatür Taraması.docx", "Görüşme Kod Defteri.xlsx").
+"output", "dosya", "belge", "final", "sonuc" gibi anlamsız ya da tarih/numara
+yığını adlar kullanma; \ / : * ? " < > | # % karakterlerini kullanma.
 Kurulu kütüphaneler (NODE_PATH ayarlı, doğrudan require edilir):
 - pptxgenjs → .pptx     - docx → .docx
 - exceljs   → .xlsx     - html-to-docx → HTML'den .docx
-PDF için: Chrome headless ile HTML'den üretilebilir.
+PDF için: Chrome/Chromium/Edge headless ile HTML'den üretilebilir.
 npm install ETME; bu kütüphaneler zaten kurulu. Gerekmedikçe dosya üretme.
 
 EKLENEN DOSYALAR
@@ -586,7 +588,7 @@ Kurallar:
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 
-  const entry = { proc, sessionId, buffer: '', initialized: false, ws, streamedLen: 0, model, effort, mode: mode || null };
+  const entry = { proc, sessionId, buffer: '', initialized: false, ws, model, effort, mode: mode || null };
 
   proc.stdout.on('data', (chunk) => {
     entry.buffer += chunk.toString();
@@ -626,7 +628,13 @@ Kurallar:
       const fresh = startClaudeProcess(entry.ws, wsId, m, { model: mo, effort: ef });
       fresh.history = entry.history;
       activeProcs.set(wsId, fresh);
-      sendToProc(entry.ws, wsId, fresh, entry.lastText);
+      // Temiz süreç önceki konuşmayı bilmez: geçmiş, arayüzün eski sohbeti
+      // açarken kullandığı biçimde mesajın başına eklenir.
+      const onceki = (entry.history || []).slice(0, -1);   // son kullanıcı mesajı hariç
+      const metin = onceki.length
+        ? `Önceki konuşma geçmişimiz (devam ediyoruz):\n\n${onceki.map(h => `[${h.role === 'user' ? 'Kullanıcı' : 'Asistan'}]: ${h.text}`).join('\n\n')}\n\n---\n\nYeni mesaj: ${entry.lastText}`
+        : entry.lastText;
+      sendToProc(entry.ws, wsId, fresh, metin);
       return;
     }
 
@@ -712,7 +720,6 @@ function handleEvent(ws, wsId, entry, event) {
         if (!entry.history) entry.history = [];
         entry.history.push({ role: 'assistant', text: entry.lastAssistantText });
         entry.lastAssistantText = '';
-        entry.streamedLen = 0;
       }
       entry.tokenCount = 0;
       // Bu turda üretilen dosyaları kalıcı klasöre al; sessions/ her açılışta
@@ -724,31 +731,6 @@ function handleEvent(ws, wsId, entry, event) {
       send(ws, { type: 'message_done' });
       break;
 
-    case 'stream_event':
-      // Gerçek streaming — delta text'i çıkar
-      try {
-        const ev = event.event || event;
-        let deltaText = null;
-
-        // Olası yapılar
-        if (ev.delta?.text) deltaText = ev.delta.text;
-        else if (ev.content_block?.text) deltaText = ev.content_block.text;
-        else if (ev.text) deltaText = ev.text;
-        else if (typeof ev === 'string') deltaText = ev;
-
-        if (deltaText) {
-          entry.streamedLen += deltaText.length;
-          send(ws, { type: 'token', text: deltaText });
-        }
-      } catch {}
-      break;
-
-    case 'tool_use':
-      // Araç kullanımını bildir
-      if (event.name) {
-        send(ws, { type: 'tool', name: event.name });
-      }
-      break;
   }
 }
 
@@ -781,6 +763,13 @@ app.post('/api/title', async (req, res) => {
 // ── Dosya yükleme (PDF: opendataloader-pdf, diğer: markitdown) ──
 const UPLOADS_DIR = path.join(__dirname, '../uploads');
 if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+// Yüklenen dosyalar işlenir işlenmez silinir; açılışta kalan varsa (sunucu
+// işlem sırasında kapandıysa) geçici dosyalar temizlenir. Tam metinler kalır.
+try {
+  for (const d of fs.readdirSync(UPLOADS_DIR)) {
+    if (d !== 'metinler') fs.rmSync(path.join(UPLOADS_DIR, d), { recursive: true, force: true });
+  }
+} catch {}
 
 // Kitaplar ve tezler 25 MB'ı rahatça aşıyor. Sınır index.html'deki
 // MAX_UPLOAD_MB ile aynı olmalı.
@@ -799,6 +788,8 @@ const upload = multer({
 // multer dosya adını latin1 olarak çözer; Türkçe karakterli adlar
 // ("Şehir Tarihi.pdf") bozuk görünmesin diye UTF-8'e çevrilir.
 function decodeUploadName(name) {
+  // 0xFF üstü karakter varsa ad zaten doğru çözülmüştür (ör. filename*=UTF-8'').
+  if (/[^\u0000-\u00ff]/.test(name)) return name;
   try {
     const utf8 = Buffer.from(name, 'latin1').toString('utf8');
     return utf8.includes('\uFFFD') ? name : utf8;
@@ -828,6 +819,27 @@ try {
 } catch {}
 
 const TEXT_EXT = /\.(txt|md|csv)$/i;
+
+// Düz metin dosyalarının kodlaması: BOM'a, sonra katı UTF-8'e bakılır; UTF-8
+// değilse Türkçe Windows'un "ANSI" kod sayfası (cp1254) kabul edilir — Notepad'in
+// ANSI kaydı ve Türkçe Excel'in CSV dışa aktarması böyledir. MarkItDown'ın
+// kodlama tahmini kısa Türkçe metinleri Çince karakterlere çevirebiliyor.
+function metinCoz(buf) {
+  try {
+    if (buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF) return buf.subarray(3).toString('utf8');
+    if (buf[0] === 0xFF && buf[1] === 0xFE) return new TextDecoder('utf-16le').decode(buf.subarray(2));
+    if (buf[0] === 0xFE && buf[1] === 0xFF) return new TextDecoder('utf-16be').decode(buf.subarray(2));
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch {}
+    return new TextDecoder('windows-1254').decode(buf);
+  } catch {
+    return buf.toString('latin1');   // ICU'suz Node: en azından bayt kaybı olmasın
+  }
+}
+
+// PDF'lerde dizgi programlarının bitişik harfleri (ﬁ, ﬂ…) tek karakter olarak
+// gelir; "Graﬁk" aramada ve okumada "Grafik" ile eşleşmez.
+const BITISIK_HARFLER = { '\uFB00': 'ff', '\uFB01': 'fi', '\uFB02': 'fl', '\uFB03': 'ffi', '\uFB04': 'ffl', '\uFB05': 'st', '\uFB06': 'st' };
+const bitisikHarfleriAc = t => t.replace(/[\uFB00-\uFB06]/g, c => BITISIK_HARFLER[c]);
 
 // markitdown'ı çalıştırmanın olası yolları, sırayla denenir. Kurulum onu
 // uygulamanın .venv klasörüne kurar; eski kurulumlar için `pip --user` yolları
@@ -907,8 +919,6 @@ async function runMarkitdown(filePath) {
   return null;
 }
 
-// PDF'leri opendataloader-pdf (Java tabanlı) ile markdown'a çevirir.
-// Java kurulu değilse convert() reddedilir; hata çağırana bırakılır.
 // ── PDF onarımı (pikepdf) ──────────────────────────────────────
 // opendataloader-pdf'in reddettiği PDF'ler pdf_onar.py ile yeniden yazılıp
 // tekrar denenir (ayrıntı o dosyada). pikepdf kurulumun oluşturduğu .venv'de;
@@ -960,11 +970,16 @@ async function repairPdf(src) {
   return null;
 }
 
+// PDF'leri opendataloader-pdf (Java tabanlı) ile markdown'a çevirir.
+// Java kurulu değilse convert() reddedilir; hata çağırana bırakılır.
 async function runOpenDataLoaderPdf(filePath) {
   const outputDir = path.join(UPLOADS_DIR, 'odl-' + uuidv4().slice(0, 8));
   fs.mkdirSync(outputDir, { recursive: true });
   try {
-    await convertPdf([filePath], { outputDir, format: 'markdown' });
+    // Resimler çıkarılmaz: metne eklenen "![](…png)" bağlantıları bu klasör
+    // silindiği için kırık kalıyordu; taranmış PDF de yalnızca resim
+    // bağlantısından oluştuğu için "metin var" sanılıyordu.
+    await convertPdf([filePath], { outputDir, format: 'markdown', imageOutput: 'off' });
     const mdFile = fs.readdirSync(outputDir).find(f => f.endsWith('.md'));
     if (!mdFile) return null;
     return fs.readFileSync(path.join(outputDir, mdFile), 'utf8').trim();
@@ -992,9 +1007,16 @@ app.post('/api/upload', receiveUpload, async (req, res) => {
   const originalname = decodeUploadName(req.file.originalname);
   const isPdf = /\.pdf$/i.test(originalname);
   const fail = (status, error) => { fs.unlink(tmpPath, () => {}); res.status(status).json({ error }); };
+  if (!req.file.size) return fail(422, 'Dosya boş.');
   try {
     let text = null;
-    if (isPdf) {
+    if (TEXT_EXT.test(originalname)) {
+      // Düz metin / Markdown / CSV doğrudan okunur (kodlama yukarıda). CSV
+      // tabloya çevrilmez: MarkItDown yalnızca virgülü ayraç sayıyor, Türkçe
+      // Excel ise noktalı virgül kullanıyor; ham CSV'yi Claude doğru okur.
+      text = metinCoz(fs.readFileSync(tmpPath)).replace(/\r\n?/g, '\n');   // Windows satır sonları
+      if (!text.trim()) return fail(422, 'Dosya boş.');
+    } else if (isPdf) {
       // 1) opendataloader-pdf: başlık/tablo yapısını en iyi çıkaran okuyucu.
       //    Katı bir ayrıştırıcı; tek bir kuralsız nesne yüzünden sağlam bir
       //    PDF'i bütünüyle reddedebiliyor ("Error while parsing object").
@@ -1034,14 +1056,15 @@ app.post('/api/upload', receiveUpload, async (req, res) => {
         // İki okuyucu da çalıştı ama metin yok: taranmış (görüntü) PDF.
         return fail(422, "PDF'ten metin çıkarılamadı. Taranmış (görüntü) bir PDF olabilir; metni seçilebilen bir PDF yükleyin.");
       }
+      text = bitisikHarfleriAc(text);
     } else {
+      // DOCX / PPTX / XLSX
       text = await runMarkitdown(tmpPath);
-      // Ham okuma yalnızca düz metin dosyaları için; DOCX/PPTX/XLSX'i UTF-8
-      // diye okumak anlamsız karakterler üretir.
-      if (!text && TEXT_EXT.test(originalname)) {
-        try { text = fs.readFileSync(tmpPath, 'utf8'); } catch { text = null; }
+      if (!text) {
+        return fail(500, markitdownInstalled()
+          ? 'Dosya okunamadı: bozuk ya da parola korumalı olabilir.'
+          : 'Dosya okunamadı. MarkItDown kurulu değil; kurulumu yeniden çalıştırın.');
       }
-      if (!text) return fail(500, 'Dosya okunamadı. MarkItDown kurulu olmayabilir; kurulumu yeniden çalıştırın.');
     }
     fs.unlink(tmpPath, () => {});
     text = text.trim();
@@ -1070,16 +1093,93 @@ app.post('/api/upload', receiveUpload, async (req, res) => {
 // ── İndirme hazırlama ──────────────────────────────────────────
 const DOWNLOADS_DIR = require('path').join(__dirname, '../downloads');
 if (!fs.existsSync(DOWNLOADS_DIR)) fs.mkdirSync(DOWNLOADS_DIR, { recursive: true });
+// PDF üretiminden kalmış tarayıcı profili klasörleri (tarayıcı kapanırken
+// dosyaları kilitli tuttuysa silinememiş olabilir) açılışta temizlenir.
+try {
+  for (const d of fs.readdirSync(DOWNLOADS_DIR)) {
+    if (d.startsWith('.a3i-pdf-')) fs.rmSync(path.join(DOWNLOADS_DIR, d), { recursive: true, force: true });
+  }
+} catch {}
+
+// ── Anlamlı dosya adları ───────────────────────────────────────
+// Üretilen belgeler rastgele kimlik yerine içeriğin başlığıyla adlandırılır
+// ("Kentsel Dönüşüm ve Mekânsal Adalet.docx"). Ad macOS, Windows ve Linux'ta
+// geçerli olmalı: Windows'un yasak karakterleri ve ayrılmış adları (CON, NUL…)
+// ayıklanır, sonda nokta/boşluk bırakılmaz. Türkçe karakterler korunur.
+const WIN_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
+
+function cleanFileBase(s, max = 80) {
+  let t = String(s || '')
+    .normalize('NFC')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s*[:：/\\|]\s*/g, ' - ')        // "Başlık: Alt başlık" → "Başlık - Alt başlık"
+    .replace(/[*?"<>#%]/g, ' ')                // Windows'ta yasak + URL'de sorunlu
+    .replace(/\s+/g, ' ')
+    .replace(/( - )+/g, ' - ')
+    .replace(/^[\s-]+|[\s-]+$/g, '')
+    .trim();
+  if (t.length > max) {
+    t = t.slice(0, max);
+    const bosluk = t.lastIndexOf(' ');
+    if (bosluk > max * 0.6) t = t.slice(0, bosluk);   // kelimenin ortasından kesme
+  }
+  t = t.replace(/[. ]+$/, '').replace(/^[. ]+/, '');
+  if (!t || WIN_RESERVED.test(t)) return '';
+  return t;
+}
+
+// Belgenin başlığı: ilk anlamlı Markdown başlığı; yoksa ilk kısa satır.
+// "Özet", "Giriş", "Kaynakça" gibi bölüm başlıkları ad olarak kullanılmaz.
+const GENEL_BASLIKLAR = /^(özet|abstract|öz|giriş|introduction|içindekiler|table of contents|contents|sonuç|sonuçlar|conclusion|tartışma|discussion|yöntem|method|methods|bulgular|results|kaynakça|kaynaklar|references|bibliography|ekler|appendix|anahtar kelimeler|keywords)$/i;
+
+function titleFromText(text) {
+  // Kod bloklarının (```…```) içi ad adayı değildir.
+  let kodBlogu = false;
+  const satirlar = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(l => {
+    if (l.startsWith('```')) { kodBlogu = !kodBlogu; return false; }
+    return l && !kodBlogu;
+  });
+  const sade = l => l
+    .replace(/^#{1,6}\s+/, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')      // [metin](bağlantı) → metin
+    .replace(/[*_`~]/g, '')
+    .replace(/^\d+(\.\d+)*[.)]?\s+/, '')            // "1. Giriş" → "Giriş"
+    .replace(/[:：]\s*$/, '')
+    .trim();
+  // Türkçe büyük harfler (GİRİŞ, ÖZET) /i ile eşleşmez; iki küçültme de denenir.
+  const genel = t => GENEL_BASLIKLAR.test(t.toLocaleLowerCase('tr-TR')) || GENEL_BASLIKLAR.test(t.toLowerCase());
+  const uygun = l => { const t = sade(l); return t.length >= 3 && !genel(t); };
+
+  const baslik = satirlar.find(l => /^#{1,3}\s+\S/.test(l) && uygun(l));
+  const kalin  = satirlar.find(l => /^\*\*[^*]{3,120}\*\*$/.test(l) && uygun(l));
+  const kisa   = satirlar.find(l => l.length <= 120 && !/^([-*+>|]|\d+\.)\s/.test(l) && uygun(l));
+  return cleanFileBase(sade(baslik || kalin || kisa || ''));
+}
+
+function zamanDamgasi() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}`;
+}
+
+// Verilen uzantıların hiçbiriyle çakışmayan ad tabanı: "Ad", "Ad (2)", "Ad (3)"…
+// (DOCX ve PDF aynı adı paylaşsın diye birden çok uzantı birlikte denetlenir.)
+function uniqueBase(dir, base, exts) {
+  const bos = b => exts.every(ext => !fs.existsSync(path.join(dir, b + ext)));
+  if (bos(base)) return base;
+  for (let n = 2; ; n++) if (bos(`${base} (${n})`)) return `${base} (${n})`;
+}
+
+// Metinde başlık yoksa sohbetin başlığı, o da yoksa tarih kullanılır.
+function belgeAdi(text, sohbetBasligi) {
+  return titleFromText(text) || cleanFileBase(sohbetBasligi, 80) || `A3I Belge ${zamanDamgasi()}`;
+}
 
 app.post('/api/prepare-download', async (req, res) => {
-  const { text } = req.body;
+  const { text, baslik } = req.body;
   if (!text) return res.status(400).json({ error: 'Metin gerekli' });
 
-  const fileId = uuidv4().slice(0, 8);
-  const docxFile = 'a3i-' + fileId + '.docx';
-  const pdfFile  = 'a3i-' + fileId + '.pdf';
-  const docxPath = path.join(DOWNLOADS_DIR, docxFile);
-  const pdfPath  = path.join(DOWNLOADS_DIR, pdfFile);
+  const fileId = uuidv4().slice(0, 8);   // yalnızca geçici HTML için
+  let docxFile, pdfFile, docxPath, pdfPath;
 
   try {
     // 1. LaTeX akademik format prompt — içerik değişmez, sadece format
@@ -1108,6 +1208,13 @@ ${text.slice(0, 12000)}`;
     // uzun metinler biçimlendirilmeden, olduğu gibi dönüştürülür.
     const formatted = text.length <= 12000 ? await runClaude(formatPrompt) : '';
     const finalText = formatted || text;
+
+    // Ad, biçimlendirilmiş metnin başlığından (yoksa özgün metninkinden).
+    const base = uniqueBase(DOWNLOADS_DIR, titleFromText(finalText) || belgeAdi(text, baslik), ['.docx', '.pdf']);
+    docxFile = base + '.docx';
+    pdfFile  = base + '.pdf';
+    docxPath = path.join(DOWNLOADS_DIR, docxFile);
+    pdfPath  = path.join(DOWNLOADS_DIR, pdfFile);
 
     // 2. Markdown → HTML
     const html = markdownToHtml(finalText);
@@ -1169,16 +1276,24 @@ ${text.slice(0, 12000)}`;
       // Edge Windows 10/11'de her zaman kurulu; Chrome yoksa onunla yazdırılır.
       path.join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
       path.join(pf,   'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-    ] : [
+    ] : IS_MAC ? [
       '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
       '/Applications/Chromium.app/Contents/MacOS/Chromium',
       '/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary',
       path.join(os.homedir(), 'Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),
       '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+      '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+    ] : [
+      // Linux: dağıtım paketleri, Google/Microsoft depoları ve Ubuntu'nun snap Chromium'u.
+      '/usr/bin/google-chrome-stable', '/usr/bin/google-chrome', '/opt/google/chrome/chrome',
+      '/usr/bin/chromium', '/usr/bin/chromium-browser', '/snap/bin/chromium',
+      '/usr/bin/microsoft-edge-stable', '/usr/bin/microsoft-edge', '/usr/bin/brave-browser',
     ]).filter(p => p && fs.existsSync(p));
 
+    // macOS ve Linux: standart dışı konumlar için PATH'te ara.
     if (!chromePaths.length && !IS_WIN) {
-      for (const name of ['google-chrome', 'chromium', 'chromium-browser']) {
+      for (const name of ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser',
+                          'microsoft-edge-stable', 'microsoft-edge', 'brave-browser']) {
         try {
           const found = execFileSync('which', [name], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
           if (found && fs.existsSync(found)) { chromePaths.push(found); break; }
@@ -1188,7 +1303,9 @@ ${text.slice(0, 12000)}`;
 
     for (const chromePath of chromePaths) {
       // Ayrı profil: kullanıcının açık tarayıcısına bağlanıp hemen çıkmasın.
-      const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'a3i-pdf-'));
+      // Linux'ta sistemin geçici klasörü yerine downloads/ altında: snap
+      // Chromium kendi /tmp'sini kullanır, dışarıdaki /tmp'yi göremez.
+      const profileDir = fs.mkdtempSync(path.join(IS_WIN || IS_MAC ? os.tmpdir() : DOWNLOADS_DIR, '.a3i-pdf-'));
       try {
         execFileSync(chromePath, [
           '--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run',
@@ -1217,11 +1334,8 @@ ${text.slice(0, 12000)}`;
     // Cleanup HTML
     try { fs.unlinkSync(htmlPath); } catch {}
 
-    // 1 saat sonra dosyaları sil
-    setTimeout(() => {
-      try { fs.unlinkSync(docxPath); } catch {}
-      try { if (pdfCreated) fs.unlinkSync(pdfPath); } catch {}
-    }, 3600000);
+    // Dosyalar kalıcıdır (Dosyalar bölümünde listelenir, oradan silinir);
+    // eskiden 1 saat sonra siliniyordu.
 
     res.json({ docxFile, pdfFile: pdfCreated ? pdfFile : null });
   } catch (err) {
@@ -1234,7 +1348,7 @@ ${text.slice(0, 12000)}`;
 // Sohbette yazılmış makaleyi academic-pptx-skill ile akademik sunuma çevirir.
 // Metin argv'den değil dosyadan okutulur (uzun makaleler argüman sınırını aşar).
 app.post('/api/prepare-pptx', async (req, res) => {
-  const { text } = req.body;
+  const { text, baslik } = req.body;
   if (!text || !text.trim()) return res.status(400).json({ error: 'Metin gerekli' });
 
   const id = uuidv4().slice(0, 8);
@@ -1268,7 +1382,7 @@ KURALLAR:
       return res.status(500).json({ error: 'Sunum üretilemedi. Metin çok kısa olabilir veya Claude tamamlayamadı.' });
     }
 
-    const outName = 'a3i-sunum-' + id + '.pptx';
+    const outName = uniqueBase(DOWNLOADS_DIR, `${belgeAdi(text, baslik)} - Sunum`, ['.pptx']) + '.pptx';
     fs.copyFileSync(pptx, path.join(DOWNLOADS_DIR, outName));
     const slides = countSlides(path.join(DOWNLOADS_DIR, outName));
     console.log(`[pptx] Üretildi: ${outName} (${slides} slayt)`);
@@ -1340,12 +1454,66 @@ function countSlides(file) {
 // arayüzden erişilemediği için üretilenler downloads/ altına taşınır.
 const GIZLI_UZANTILAR = ['.html', '.log', '.tmp', '.lock'];
 
+// Oturum başına kayıt: oturum klasöründeki yol → { imza, hedefAd }. Süreç
+// yerine oturum kimliğine bağlıdır: model/mod değişince ya da sohbete geri
+// dönülünce Claude yeni bir süreçle başlar, eskiden kayıt sıfırlanıp aynı
+// dosyalar "(2)", "(3)" diye yeniden kopyalanıyordu. İmza (boyut + değişiklik
+// zamanı) sayesinde Claude'un güncellediği dosya da yeniden alınır.
+const HASAT = new Map();
+const SOHBET_BASLIKLARI = new Map();   // sessionId → sohbet başlığı
+
+function sohbetBasligiKaydet(sessionId, baslik) {
+  const t = cleanFileBase(baslik, 60);
+  if (sessionId && t) SOHBET_BASLIKLARI.set(sessionId, t);
+}
+
+// Sohbetin konusu: arayüzün ürettiği başlık, yoksa ilk kullanıcı mesajı.
+function sohbetKonusu(entry) {
+  const baslik = SOHBET_BASLIKLARI.get(entry.sessionId);
+  if (baslik) return baslik;
+  const ilk = (entry.history || []).find(h => h.role === 'user');
+  if (!ilk) return '';
+  // Eski sohbet açıldığında mesajın başına geçmiş eklenir; yeni mesaj sondadır.
+  const metin = String(ilk.text).split('\n\n---\n\nYeni mesaj: ').pop();
+  const satir = metin.split('\n').map(l => l.trim()).find(Boolean) || '';
+  return cleanFileBase(satir.replace(/^#+\s*/, ''), 60);
+}
+
+// Claude'un anlamsız bıraktığı adlar ("output.docx", "sunum_v2.pptx",
+// "Adsız.md") bağlamdan anlamlı bir adla değiştirilir.
+const GENEL_DOSYA_ADI = /^(?:my[ _-]?)?(output|out|dosya|belge|document|doc|file|final|sonuc|result|results|untitled|adsiz|yeni|new|draft|taslak|test|deneme|export|cikti|metin|text|sunum|presentation|slides|deck|rapor|report|makale|article|paper|tablo|table|data|veri)(?:[ _.-]*(?:v?\d+|final|son|yeni|new|copy|kopya|guncel|updated))*$/;
+const TUR_ADI = { sunum: 'Sunum', presentation: 'Sunum', slides: 'Sunum', deck: 'Sunum',
+  rapor: 'Rapor', report: 'Rapor', makale: 'Makale', article: 'Makale', paper: 'Makale',
+  tablo: 'Tablo', table: 'Tablo', data: 'Tablo', veri: 'Tablo' };
+const UZANTI_TURU = { '.pptx': 'Sunum', '.ppt': 'Sunum', '.key': 'Sunum',
+  '.xlsx': 'Tablo', '.xls': 'Tablo', '.csv': 'Tablo', '.tsv': 'Tablo' };
+
+// Karşılaştırma için: küçük harf, aksansız ("Sonuç" → "sonuc", "ÇIKTI" → "cikti").
+const sadeHarf = s => s.toLocaleLowerCase('tr-TR').normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+
+function baglamliAd(kaynak, ext, entry) {
+  const ham = cleanFileBase(path.basename(kaynak, ext), 120);
+  const genel = sadeHarf(ham).match(GENEL_DOSYA_ADI);
+  if (ham && !genel) return ham;                     // Claude anlamlı bir ad vermiş
+
+  let konu = '';
+  if (/^\.(md|markdown|txt)$/i.test(ext)) {          // metin dosyası: kendi başlığı
+    try { konu = titleFromText(fs.readFileSync(kaynak, 'utf8').slice(0, 20000)); } catch {}
+  }
+  if (!konu) konu = sohbetKonusu(entry);
+  if (!konu) return ham || `A3I Dosya ${zamanDamgasi()}`;
+  const tur = (genel && TUR_ADI[genel[1]]) || UZANTI_TURU[ext.toLowerCase()];
+  return cleanFileBase(tur ? `${konu} - ${tur}` : konu, 120);
+}
+
 function harvestFiles(entry) {
   const dir = safeSessionPath(entry.sessionId);
   if (!dir || !fs.existsSync(dir)) return [];
 
-  if (!entry.gorulenDosyalar) entry.gorulenDosyalar = new Set();
-  const bulunan = [];
+  if (!HASAT.has(entry.sessionId)) HASAT.set(entry.sessionId, new Map());
+  const kayit = HASAT.get(entry.sessionId);
+  const degisen = [];
 
   const gez = (klasor, derinlik = 0) => {
     if (derinlik > 4) return;
@@ -1356,27 +1524,30 @@ function harvestFiles(entry) {
       const p = path.join(klasor, g.name);
       if (g.isDirectory()) { gez(p, derinlik + 1); continue; }
       if (!g.isFile()) continue;
-      if (entry.gorulenDosyalar.has(p)) continue;
-      entry.gorulenDosyalar.add(p);
       if (GIZLI_UZANTILAR.includes(path.extname(g.name).toLowerCase())) continue;
-      bulunan.push(p);
+      let st;
+      try { st = fs.statSync(p); } catch { continue; }
+      const imza = `${st.size}:${st.mtimeMs}`;
+      const onceki = kayit.get(p);
+      if (onceki && onceki.imza === imza) continue;    // değişmemiş
+      degisen.push({ p, imza, onceki });
     }
   };
   gez(dir);
 
   const tasinan = [];
-  for (const kaynak of bulunan) {
+  for (const { p, imza, onceki } of degisen) {
     try {
-      const taban = path.basename(kaynak);
-      let hedefAd = taban;
-      // Ad çakışırsa kısa bir sonek ekle (üzerine yazma)
-      if (fs.existsSync(path.join(DOWNLOADS_DIR, hedefAd))) {
-        const ext = path.extname(taban);
-        hedefAd = `${path.basename(taban, ext)}-${uuidv4().slice(0, 4)}${ext}`;
-      }
-      fs.copyFileSync(kaynak, path.join(DOWNLOADS_DIR, hedefAd));
+      const ext = path.extname(p);
+      // Güncellenen dosya Dosyalar'daki kopyasının üzerine yazılır (kullanıcı
+      // silmediyse); yeni dosya bağlama uygun, çakışmayan bir ad alır.
+      const hedefAd = onceki && onceki.hedefAd && fs.existsSync(path.join(DOWNLOADS_DIR, onceki.hedefAd))
+        ? onceki.hedefAd
+        : uniqueBase(DOWNLOADS_DIR, baglamliAd(p, ext, entry), [ext]) + ext;
+      fs.copyFileSync(p, path.join(DOWNLOADS_DIR, hedefAd));
+      kayit.set(p, { imza, hedefAd });
       tasinan.push(hedefAd);
-      console.log(`[dosya] Üretildi: ${hedefAd}`);
+      console.log(`[dosya] ${onceki ? 'Güncellendi' : 'Üretildi'}: ${hedefAd}`);
     } catch (e) { console.error('[dosya] kopyalanamadı:', e.message); }
   }
   return tasinan;
@@ -1413,54 +1584,104 @@ app.get('/api/download/:file', (req, res) => {
   res.download(filePath);
 });
 
+// Markdown → HTML (DOCX ve PDF çıktısı için). Satır satır işlenir:
+//  - Metin önce HTML'e kaçışlanır: "x<y", "<Kurum Adı>", "A & B" gibi ifadeler
+//    etiket sanılıp metnin geri kalanı yutulmasın (akademik metinlerde sık).
+//  - Kod bloklarının içi biçimlendirilmez ("a * b" italiğe dönmez).
+//  - Numaralı listeler numaralı kalır; tablolarda boş hücreler sütun kaydırmaz.
+function escHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// Satır içi biçimler; girdi zaten kaçışlanmış olmalı.
+function inlineMd(s) {
+  const kodlar = [];
+  s = s.replace(/`([^`]+)`/g, (_, kod) => { kodlar.push(kod); return `\u0000${kodlar.length - 1}\u0000`; });
+  s = s
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>')
+    .replace(/\*\*\*(?=\S)(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
+    .replace(/\*\*(?=\S)(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(?=\S)([^*]+?)\*/g, '<em>$1</em>');
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${kodlar[+i]}</code>`);
+}
+
 function markdownToHtml(text) {
-  let html = text
-    // Başlıklar
-    .replace(/^#### (.+)$/gm, '<h4>$1</h4>')
-    .replace(/^### (.+)$/gm, '<h3>$1</h3>')
-    .replace(/^## (.+)$/gm, '<h2>$1</h2>')
-    .replace(/^# (.+)$/gm, '<h1>$1</h1>')
-    // Kalın ve italik
-    .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*(.+?)\*/g, '<em>$1</em>')
-    // Kod blokları (önce bunları işle)
-    .replace(/```([\s\S]*?)```/g, (_, code) => `<pre><code>${code.trim()}</code></pre>`)
-    .replace(/`(.+?)`/g, '<code>$1</code>')
-    // Yatay çizgi
-    .replace(/^---+$/gm, '<hr>')
-    // Alıntı
-    .replace(/^> (.+)$/gm, '<blockquote>$1</blockquote>')
-    // Listeler
-    .replace(/^- (.+)$/gm, '<li>$1</li>')
-    .replace(/^\* (.+)$/gm, '<li>$1</li>')
-    .replace(/^(\d+)\. (.+)$/gm, '<li>$2</li>');
+  const satirlar = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let para = [];
+  const paragrafiBitir = () => {
+    if (para.length) out.push(`<p>${para.map(l => inlineMd(escHtml(l))).join('<br>')}</p>`);
+    para = [];
+  };
+  const MADDE = /^[-*+]\s+(.+)$/, NUMARA = /^(\d+)[.)]\s+(.+)$/;
+  const TABLO_AYRAC = /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/;
+  const hucreler = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|')
+    .map(c => inlineMd(escHtml(c.trim())));
 
-  // <li> gruplarını <ul> içine al
-  html = html.replace(/(<li>.*<\/li>\n?)+/g, s => `<ul>${s}</ul>`);
+  for (let i = 0; i < satirlar.length; ) {
+    const l = satirlar[i].trim();
 
-  // Tablolar — Markdown tablo formatı
-  html = html.replace(/^(\|.+\|\n)(\|[-| :]+\|\n)((?:\|.+\|\n?)*)/gm, (match, header, separator, rows) => {
-    const ths = header.split('|').filter(s => s.trim()).map(s => `<th>${s.trim()}</th>`).join('');
-    const trs = rows.trim().split('\n').filter(Boolean).map(row => {
-      const tds = row.split('|').filter(s => s.trim()).map(s => `<td>${s.trim()}</td>`).join('');
-      return `<tr>${tds}</tr>`;
-    }).join('');
-    return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
-  });
+    if (l.startsWith('```')) {                                   // kod bloğu
+      paragrafiBitir();
+      const kod = [];
+      for (i++; i < satirlar.length && !satirlar[i].trim().startsWith('```'); i++) kod.push(satirlar[i]);
+      i++;
+      out.push(`<pre><code>${escHtml(kod.join('\n'))}</code></pre>`);
+      continue;
+    }
+    if (!l) { paragrafiBitir(); i++; continue; }
 
-  // Paragraflar — boş satırları <p> yap
-  html = html
-    .split('\n\n')
-    .map(block => {
-      block = block.trim();
-      if (!block) return '';
-      if (/^<(h[1-6]|ul|ol|li|table|pre|blockquote|hr)/.test(block)) return block;
-      return `<p>${block.replace(/\n/g, '<br>')}</p>`;
-    })
-    .join('\n');
+    const baslik = l.match(/^(#{1,6})\s+(.+?)\s*#*$/);
+    if (baslik) {
+      paragrafiBitir();
+      const n = baslik[1].length;
+      out.push(`<h${n}>${inlineMd(escHtml(baslik[2]))}</h${n}>`);
+      i++; continue;
+    }
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(l)) { paragrafiBitir(); out.push('<hr>'); i++; continue; }
 
-  return html;
+    if (l.startsWith('|') && i + 1 < satirlar.length && TABLO_AYRAC.test(satirlar[i + 1].trim())) {
+      paragrafiBitir();
+      const ths = hucreler(l).map(c => `<th>${c}</th>`).join('');
+      const trs = [];
+      for (i += 2; i < satirlar.length && satirlar[i].trim().startsWith('|'); i++) {
+        trs.push(`<tr>${hucreler(satirlar[i]).map(c => `<td>${c}</td>`).join('')}</tr>`);
+      }
+      out.push(`<table><thead><tr>${ths}</tr></thead><tbody>${trs.join('')}</tbody></table>`);
+      continue;
+    }
+
+    if (/^>\s?/.test(l)) {                                       // alıntı
+      paragrafiBitir();
+      const q = [];
+      for (; i < satirlar.length && /^>\s?/.test(satirlar[i].trim()); i++) {
+        q.push(inlineMd(escHtml(satirlar[i].trim().replace(/^>\s?/, ''))));
+      }
+      out.push(`<blockquote>${q.join('<br>')}</blockquote>`);
+      continue;
+    }
+
+    if (MADDE.test(l) || NUMARA.test(l)) {                       // liste
+      paragrafiBitir();
+      const sirali = NUMARA.test(l);
+      const re = sirali ? NUMARA : MADDE;
+      const ilk = sirali ? +l.match(NUMARA)[1] : 1;
+      const maddeler = [];
+      for (; i < satirlar.length && re.test(satirlar[i].trim()); i++) {
+        const m = satirlar[i].trim().match(re);
+        maddeler.push(`<li>${inlineMd(escHtml(sirali ? m[2] : m[1]))}</li>`);
+      }
+      out.push(sirali
+        ? `<ol${ilk !== 1 ? ` start="${ilk}"` : ''}>${maddeler.join('')}</ol>`
+        : `<ul>${maddeler.join('')}</ul>`);
+      continue;
+    }
+
+    para.push(l);
+    i++;
+  }
+  paragrafiBitir();
+  return out.join('\n');
 }
 
 function runClaude(prompt) {
@@ -1476,79 +1697,18 @@ function runClaude(prompt) {
   });
 }
 
-function mdToDocx(text) {
-  const paragraphs = [];
-  const lines = text.split('\n');
-
-  for (const line of lines) {
-    if (!line.trim()) {
-      paragraphs.push(new Paragraph({ children: [new TextRun('')], spacing: { after: 80 } }));
-      continue;
-    }
-    if (line.startsWith('# '))  { paragraphs.push(new Paragraph({ text: line.slice(2), heading: HeadingLevel.HEADING_1 })); continue; }
-    if (line.startsWith('## ')) { paragraphs.push(new Paragraph({ text: line.slice(3), heading: HeadingLevel.HEADING_2 })); continue; }
-    if (line.startsWith('### ')){ paragraphs.push(new Paragraph({ text: line.slice(4), heading: HeadingLevel.HEADING_3 })); continue; }
-    if (/^[-*_]{3,}$/.test(line.trim())) {
-      paragraphs.push(new Paragraph({ border: { bottom: { color: '999999', size: 4, space: 1, style: BorderStyle.SINGLE } } }));
-      continue;
-    }
-    if (line.startsWith('- ') || line.startsWith('* ')) {
-      paragraphs.push(new Paragraph({ children: parseRuns(line.slice(2)), bullet: { level: 0 } }));
-      continue;
-    }
-    if (/^\d+\.\s/.test(line)) {
-      paragraphs.push(new Paragraph({ children: parseRuns(line.replace(/^\d+\.\s/, '')), numbering: { reference: 'default-numbering', level: 0 } }));
-      continue;
-    }
-    paragraphs.push(new Paragraph({ children: parseRuns(line), spacing: { after: 120 } }));
-  }
-  return paragraphs;
-}
-
-function parseRuns(text) {
-  const runs = [];
-  const regex = /(\*\*(.+?)\*\*|\*(.+?)\*|`(.+?)`|([^*`]+))/g;
-  let m;
-  while ((m = regex.exec(text)) !== null) {
-    if (m[2]) runs.push(new TextRun({ text: m[2], bold: true }));
-    else if (m[3]) runs.push(new TextRun({ text: m[3], italics: true }));
-    else if (m[4]) runs.push(new TextRun({ text: m[4], font: 'Courier New', size: 20 }));
-    else if (m[5]) runs.push(new TextRun({ text: m[5] }));
-  }
-  return runs.length ? runs : [new TextRun({ text })];
-}
-
-function mdToHtml(text) {
-  const body = text
-    .replace(/^# (.+)$/gm, '<h1>$1</h1>')
-    .replace(/^## (.+)$/gm, '<h2>$1</h2>')
-    .replace(/^### (.+)$/gm, '<h3>$1</h3>')
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*(.+?)\*/g, '<em>$1</em>')
-    .replace(/`(.+?)`/g, '<code>$1</code>')
-    .replace(/^---+$/gm, '<hr>')
-    .replace(/^- (.+)$/gm, '<li>$1</li>')
-    .replace(/^\n/gm, '<br>')
-    .replace(/(<li>.*<\/li>\n?)+/g, s => '<ul>' + s + '</ul>');
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
-    body{font-family:'Times New Roman',serif;font-size:12pt;line-height:1.6;margin:2.5cm;color:#1a1a1a}
-    h1{font-size:18pt;margin:24pt 0 12pt;color:#1a1a2e}
-    h2{font-size:14pt;margin:18pt 0 9pt;color:#16213e}
-    h3{font-size:12pt;margin:14pt 0 6pt;color:#0f3460}
-    table{border-collapse:collapse;width:100%;margin:12pt 0}
-    th{background:#f0f0f0;padding:6pt 10pt;border:1px solid #ccc;font-weight:bold}
-    td{padding:5pt 10pt;border:1px solid #ddd}
-    code{font-family:'Courier New';font-size:10pt;background:#f5f5f5;padding:1pt 3pt}
-    hr{border:none;border-top:1px solid #999;margin:12pt 0}
-    ul{margin:6pt 0;padding-left:20pt}
-  </style></head><body>${body}</body></html>`;
-}
-
 // ── Chats API ──────────────────────────────────────────────────
+// Sohbet klasörleri. Okunamayan tek bir girdi (ör. kırık kısayol) bütün
+// listeyi boşaltmasın diye her biri ayrı denetlenir.
+function sohbetKlasorleri() {
+  return fs.readdirSync(CHATS_DIR).filter(f => {
+    try { return fs.statSync(path.join(CHATS_DIR, f)).isDirectory(); } catch { return false; }
+  });
+}
+
 app.get('/api/chats', (req, res) => {
   try {
-    const dirs = fs.readdirSync(CHATS_DIR)
-      .filter(f => fs.statSync(path.join(CHATS_DIR, f)).isDirectory());
+    const dirs = sohbetKlasorleri();
     const chats = dirs.map(name => {
       const logFile = path.join(CHATS_DIR, name, 'conversation.jsonl');
       const lastTs = fs.existsSync(logFile) ? fs.statSync(logFile).mtimeMs : 0;
@@ -1564,8 +1724,7 @@ app.get('/api/chats-search', (req, res) => {
   const q = String(req.query.q || '').trim().toLocaleLowerCase('tr');
   if (q.length < 2) return res.json([]);
   try {
-    const dirs = fs.readdirSync(CHATS_DIR)
-      .filter(f => fs.statSync(path.join(CHATS_DIR, f)).isDirectory());
+    const dirs = sohbetKlasorleri();
 
     const results = [];
     for (const name of dirs) {
@@ -1600,8 +1759,13 @@ app.get('/api/chats/:name', (req, res) => {
   if (!logFile) return res.status(400).json({ error: 'Geçersiz sohbet adı' });
   try {
     if (!fs.existsSync(logFile)) return res.json([]);
-    const msgs = fs.readFileSync(logFile, 'utf8').trim().split('\n')
-      .filter(Boolean).map(l => JSON.parse(l));
+    // Satır satır: uygulama yazarken kapandıysa yarım kalan tek bir satır
+    // bütün sohbetin boş görünmesine yol açıyordu; bozuk satır atlanır.
+    const msgs = [];
+    for (const l of fs.readFileSync(logFile, 'utf8').split('\n')) {
+      if (!l.trim()) continue;
+      try { msgs.push(JSON.parse(l)); } catch { console.error(`[sohbet] ${req.params.name}: okunamayan satır atlandı`); }
+    }
     res.json(msgs);
   } catch { res.json([]); }
 });
@@ -1615,9 +1779,9 @@ app.post('/api/chats/:name/message', (req, res) => {
     const line = JSON.stringify({ role, text, ts: new Date().toISOString() }) + '\n';
     fs.appendFileSync(path.join(chatPath, 'conversation.jsonl'), line);
     res.json({ ok: true });
-  } catch(e) { 
+  } catch(e) {
     console.error('[MESSAGE] Hata:', e.message, e.stack);
-    res.status(500).json({ error: e.message }); 
+    res.status(500).json({ error: e.message });
   }
 });
 
@@ -1675,18 +1839,6 @@ app.delete('/api/chats/:name', (req, res) => {
     console.error('[DELETE] Hata:', e.message);
     res.status(500).json({ error: e.message });
   }
-});
-
-app.get('/api/chats/:name/session-id', (req, res) => {
-  const file = safeChatPath(req.params.name, 'session_id.txt');
-  if (!file) return res.status(400).json({ error: 'Geçersiz sohbet adı' });
-  try {
-    if (!fs.existsSync(file)) return res.json({ sessionId: null });
-    const sessionId = fs.readFileSync(file, 'utf8').trim();
-    const sessionPath = safeSessionPath(sessionId);
-    if (!sessionPath || !fs.existsSync(sessionPath)) return res.json({ sessionId: null });
-    res.json({ sessionId });
-  } catch { res.json({ sessionId: null }); }
 });
 
 app.get('/api/health', (req, res) => {

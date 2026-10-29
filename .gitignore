@@ -1,6 +1,7 @@
 # Node
 macOS/backend/node_modules/
 Windows/backend/node_modules/
+Linux/backend/node_modules/
 
 # Kullanıcı verileri
 macOS/sessions/
@@ -11,14 +12,21 @@ Windows/sessions/
 Windows/downloads/
 Windows/Chats/
 Windows/uploads/
+Linux/sessions/
+Linux/downloads/
+Linux/Chats/
+Linux/uploads/
 
-# Python sanal ortami (MarkItDown)
+# Python sanal ortami (MarkItDown) ve derleme onbellegi
+**/__pycache__/
 macOS/.venv/
 Windows/.venv/
+Linux/.venv/
 
 # Skills — kurulum sırasında klonlanır
 macOS/skills/
 Windows/skills/
+Linux/skills/
 
 # macOS
 .DS_Store
