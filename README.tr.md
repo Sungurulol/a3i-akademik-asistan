@@ -2,7 +2,7 @@
 
 # A³I — Akademik Asistan AI
 
-![versiyon](https://img.shields.io/badge/versiyon-3.2.0-blue?style=flat-square)
+![versiyon](https://img.shields.io/badge/versiyon-3.2.1-blue?style=flat-square)
 ![lisans](https://img.shields.io/badge/lisans-CC%20BY--NC%204.0-gray?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgray?style=flat-square)
 ![claude](https://img.shields.io/badge/Claude%20Code%20üzerine-kurulu-orange?style=flat-square)
@@ -193,6 +193,16 @@ PDF çıktısı       → Chrome/Chromium (Windows'ta yoksa Edge) ile HTML'den
 ---
 
 ## Sürüm Notları
+
+### v3.2.1
+
+**Hata ve güvenlik düzeltmeleri** (üç işletim sisteminde)
+- Claude başlatılamadığında ilk mesajla birlikte sunucunun tamamen çökmesi düzeltildi
+- Claude hata verdiğinde (ör. kullanım limiti doldu) indirilen DOCX/PDF'in içine makale yerine hata mesajının yazılması ve sohbet başlığının hata metni olması düzeltildi; bu durumda metin biçimlendirilmeden olduğu gibi indirilir, başlık mesajın başından alınır
+- Asistanın yanıtındaki HTML artık ekrana basılmadan önce temizleniyor (DOMPurify). Yüklenen bir belge ya da web sayfası yanıta çalıştırılabilir kod sokamaz
+- Başka web siteleri artık A³I sunucusuna dosya gönderemiyor ya da istek atamıyor; yalnızca A³I'nın kendi sayfası kabul ediliyor
+- Aynı başlığı alan sohbetlerin (ör. hazır tuşlarla başlatılanlar) tek klasöre yazılıp birbirine karışması düzeltildi; ikinci sohbet `… (2)` adını alır. Önceden karışmış sohbetler kendiliğinden ayrılmaz
+- Sohbet kaydında mesajların sırası artık bozulmuyor
 
 ### v3.2.0
 

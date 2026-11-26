@@ -2,7 +2,7 @@
 
 # A³I — Akademik Asistan AI
 
-![version](https://img.shields.io/badge/version-3.2.0-blue?style=flat-square)
+![version](https://img.shields.io/badge/version-3.2.1-blue?style=flat-square)
 ![license](https://img.shields.io/badge/license-CC%20BY--NC%204.0-gray?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgray?style=flat-square)
 ![claude](https://img.shields.io/badge/built%20on-Claude%20Code-orange?style=flat-square)
@@ -193,6 +193,16 @@ PDF export      → Chrome/Chromium (Edge on Windows if Chrome is missing), from
 ---
 
 ## Changelog
+
+### v3.2.1
+
+**Bug and security fixes** (all three operating systems)
+- Fixed the server crashing on the first message when Claude Code could not be started
+- Fixed the downloaded DOCX/PDF containing Claude's error message (e.g. usage limit reached) instead of the article, and the chat title becoming that error text; the text is now exported unformatted and the title falls back to the start of the message
+- The assistant's HTML output is now sanitised (DOMPurify) before it is rendered, so an uploaded document or web page cannot inject runnable code into the page
+- Other websites can no longer send files or requests to the A³I server; only A³I's own page is accepted
+- Chats that get the same title (e.g. those started with the preset buttons) no longer write into one folder and get mixed up; the second one is named `… (2)`. Chats that were already merged are not split automatically
+- Messages are no longer saved out of order in the chat log
 
 ### v3.2.0
 

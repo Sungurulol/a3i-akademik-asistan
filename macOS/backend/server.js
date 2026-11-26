@@ -117,6 +117,24 @@ app.use((req, res, next) => {
   res.status(403).send('Forbidden');
 });
 
+// Veri değiştiren istekler yalnızca arayüzün kendisinden gelebilir. Host
+// denetimi bunu tek başına sağlamaz: kullanıcının açtığı başka bir site
+// localhost:3000'e form/multipart POST atabilir (tarayıcı Host'u yine
+// "localhost:3000" gönderir). Tarayıcılar bu isteklerde Origin ve
+// Sec-Fetch-Site başlıklarını gönderir; başka siteden geleni reddederiz.
+// Başlıksız istekler (curl gibi yerel araçlar) etkilenmez.
+app.use((req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  const site = req.headers['sec-fetch-site'];
+  if (site && site !== 'same-origin' && site !== 'none') {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  if (!isSameOrigin(req.headers.origin, req.headers.host)) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  next();
+});
+
 // CORS bilerek açılmıyor: frontend aynı origin'den (express.static) servis
 // ediliyor, dolayısıyla cross-origin izni gerekmiyor. Kısıtsız bir cors(),
 // kullanıcının ziyaret ettiği herhangi bir sitenin localhost:3000'deki
@@ -125,6 +143,20 @@ app.use((req, res, next) => {
 // reddediyordu; sunucu yalnızca bu bilgisayardan erişilebilir.
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, '../frontend')));
+
+// Claude'un yanıtı ekrana HTML olarak basılmadan önce DOMPurify ile temizlenir
+// (index.html → renderMd). Yanıt, yüklenen bir belge ya da web sayfası
+// yüzünden <img onerror=…> gibi çalıştırılabilir HTML içerebilir; sayfa da
+// WebSocket üzerinden Claude'a komut verebildiği için bu ciddi bir açıktır.
+// Kütüphane CDN'den değil yerelden sunulur.
+let PURIFY_JS = null;
+try { PURIFY_JS = require.resolve('dompurify/dist/purify.min.js'); } catch {
+  console.error('! dompurify bulunamadı — "npm install" çalıştırın. Yanıtlar biçimlendirilmeden gösterilecek.');
+}
+app.get('/vendor/purify.min.js', (req, res) => {
+  if (!PURIFY_JS) return res.status(404).end();
+  res.type('application/javascript').sendFile(PURIFY_JS);
+});
 
 const SKILLS_DIR = path.join(__dirname, '../skills/academic-research-skills');
 const SESSIONS_DIR = path.join(__dirname, '../sessions');
@@ -735,29 +767,18 @@ function handleEvent(ws, wsId, entry, event) {
 }
 
 
+// Başlık üretilemezse (Claude yok, limit doldu, zaman aşımı) mesajın başı
+// kullanılır. Eskiden Claude'un hata çıktısı ("…usage limit reached") başlık
+// ve sohbet klasörü adı oluyordu; claude başlatılamadığında da aynı isteğe
+// iki kez yanıt verilip sunucu çöküyordu.
 app.post('/api/title', async (req, res) => {
-  const { text } = req.body;
-  if (!text) return res.json({ title: 'Yeni Sohbet' });
-  try {
-    const prompt = `Aşağıdaki kullanıcı mesajı için 3-5 kelimelik kısa bir sohbet başlığı üret. Sadece başlığı yaz, başka hiçbir şey ekleme, nokta koyma:\n\n${text.slice(0, 200)}`;
-    const proc = spawnClaude(['--print'], {
-      env: { ...process.env },
-      cwd: os.homedir(),
-    });
-    let out = '';
-    proc.stdout.on('data', d => out += d.toString());
-    proc.stdin.on('error', () => {});
-    proc.stdin.write(prompt, 'utf8');
-    proc.stdin.end();
-    proc.on('close', () => {
-      const title = out.trim().split('\n')[0].slice(0, 50) || 'Yeni Sohbet';
-      res.json({ title });
-    });
-    proc.on('error', () => res.json({ title: text.slice(0, 35) }));
-    setTimeout(() => { try { proc.kill(); } catch {} }, 15000);
-  } catch {
-    res.json({ title: text.slice(0, 35) });
-  }
+  const text = typeof req.body?.text === 'string' ? req.body.text : '';
+  const yedek = text.trim().slice(0, 35) || 'Yeni Sohbet';
+  if (!text.trim()) return res.json({ title: 'Yeni Sohbet' });
+  const prompt = `Aşağıdaki kullanıcı mesajı için 3-5 kelimelik kısa bir sohbet başlığı üret. Sadece başlığı yaz, başka hiçbir şey ekleme, nokta koyma:\n\n${text.slice(0, 200)}`;
+  const out = await runClaude(prompt, { cwd: os.homedir(), timeoutMs: 15000 });
+  const title = out.split('\n')[0].trim().slice(0, 50);
+  res.json({ title: title || yedek });
 });
 
 // ── Dosya yükleme (PDF: opendataloader-pdf, diğer: markitdown) ──
@@ -1207,7 +1228,10 @@ ${text.slice(0, 12000)}`;
     // daha uzun metinlerde sonucu kullanmak belgenin sonunu siler. Bu yüzden
     // uzun metinler biçimlendirilmeden, olduğu gibi dönüştürülür.
     const formatted = text.length <= 12000 ? await runClaude(formatPrompt) : '';
-    const finalText = formatted || text;
+    // Biçimlendirme içeriği değiştirmemeli; belirgin biçimde kısalmış bir sonuç
+    // (yarıda kesilmiş, reddedilmiş ya da özetlenmiş) kullanılmaz, metin olduğu
+    // gibi dönüştürülür.
+    const finalText = formatted && formatted.length >= text.length * 0.6 ? formatted : text;
 
     // Ad, biçimlendirilmiş metnin başlığından (yoksa özgün metninkinden).
     const base = uniqueBase(DOWNLOADS_DIR, titleFromText(finalText) || belgeAdi(text, baslik), ['.docx', '.pdf']);
@@ -1684,16 +1708,35 @@ function markdownToHtml(text) {
   return out.join('\n');
 }
 
-function runClaude(prompt) {
+// Claude'u tek seferlik çalıştırır ve yanıt metnini döner. Başarısızlıkta —
+// başlatılamadı, sıfırdan farklı çıkış kodu (limit doldu, oturum yok…), zaman
+// aşımı — boş metin döner; çağıran kendi yedeğini kullanır. Eskiden çıkış kodu
+// denetlenmediği için Claude'un hata mesajı indirilen belgenin İÇERİĞİ oluyor,
+// zaman aşımında da yarım çıktı tam sanılıyordu.
+function runClaude(prompt, { cwd = SKILLS_DIR, timeoutMs = 60000 } = {}) {
   return new Promise((resolve) => {
-    const proc = spawnClaude(['--print'], { cwd: SKILLS_DIR, env: { ...process.env } });
-    let out = '';
+    let out = '', err = '', bitti = false, t = null;
+    const bitir = v => { if (!bitti) { bitti = true; clearTimeout(t); resolve(v); } };
+    let proc;
+    try { proc = spawnClaude(['--print'], { cwd, env: { ...process.env } }); }
+    catch (e) { console.error('[claude] başlatılamadı:', e.message); return resolve(''); }
+    t = setTimeout(() => {
+      try { proc.kill(); } catch {}
+      console.error(`[claude] tek seferlik çağrı zaman aşımına uğradı (${timeoutMs / 1000} sn)`);
+      bitir('');
+    }, timeoutMs);
     proc.stdin.on('error', () => {});
+    proc.stdout.on('data', d => out += d);
+    proc.stderr.on('data', d => err += d);
+    proc.on('error', e => { console.error('[claude] başlatılamadı:', e.message); bitir(''); });
+    proc.on('close', code => {
+      if (code !== 0) {
+        console.error(`[claude] tek seferlik çağrı başarısız (kod ${code}): ${(err || out).trim().slice(0, 200)}`);
+        return bitir('');
+      }
+      bitir(out.trim());
+    });
     proc.stdin.end(prompt, 'utf8');
-    proc.stdout.on('data', d => out += d.toString());
-    proc.on('close', () => resolve(out.trim()));
-    proc.on('error', () => resolve(''));
-    setTimeout(() => { try { proc.kill(); } catch {} resolve(out.trim()); }, 60000);
   });
 }
 
@@ -1716,6 +1759,30 @@ app.get('/api/chats', (req, res) => {
     }).sort((a, b) => b.lastTs - a.lastTs);
     res.json(chats);
   } catch { res.json([]); }
+});
+
+// Yeni sohbet için klasör ayırır ve gerçek adı döner. Aynı başlık zaten varsa
+// "Ad (2)", "Ad (3)"… verilir. Eskiden hazır tuşlar her seferinde aynı mesajı
+// gönderdiği için aynı başlık çıkıyor, iki ayrı sohbet tek klasöre yazılıp
+// birbirine karışıyordu. mkdirSync (recursive olmadan) "var" ise hata verir;
+// böylece aynı anda iki istek gelse bile ikisi aynı adı alamaz.
+app.post('/api/chats', (req, res) => {
+  const istenen = typeof req.body?.name === 'string' ? req.body.name : '';
+  let base = istenen.replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/[/\\:*?"<>|.]/g, '').replace(/\s+/g, ' ').trim().slice(0, 50) || 'Sohbet';
+  if (WIN_RESERVED.test(base)) base += ' sohbeti';
+  for (let n = 1; n < 1000; n++) {
+    const ad = n === 1 ? base : `${base} (${n})`;
+    const p = safeChatPath(ad);
+    if (!p) return res.status(400).json({ error: 'Geçersiz sohbet adı' });
+    try {
+      fs.mkdirSync(p);
+      return res.json({ name: ad });
+    } catch (e) {
+      if (e.code !== 'EEXIST') return res.status(500).json({ error: e.message });
+    }
+  }
+  res.status(409).json({ error: 'Bu adla çok fazla sohbet var' });
 });
 
 // Sohbet arama — hem klasör adında (başlık) hem mesaj içeriğinde arar.

@@ -18,6 +18,7 @@
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="/vendor/purify.min.js"></script>
 <style>
 /* ═══════════════════════════════════════════════════════════
    A³I — Apple-inspired design system
@@ -1189,7 +1190,16 @@ renderer.table = (header, body) =>
   `<div class="table-scroll"><table><thead>${header}</thead><tbody>${body}</tbody></table></div>`;
 marked.setOptions({ renderer, breaks:true, gfm:true });
 
-const renderMd = t => { try { return marked.parse(t); } catch { return escHtml(t); } };
+/* marked ham HTML'i ve javascript: bağlantılarını olduğu gibi bırakır. Claude'un
+   yanıtı (yüklenen belge ya da web sayfası yüzünden) <img onerror=…> gibi
+   çalıştırılabilir HTML içerebilir; bu sayfa Claude'a komut verebildiği için
+   çıktı DOMPurify ile temizlenir. Temizleyici yüklenemediyse HTML'e hiç
+   güvenilmez, metin düz gösterilir. */
+const duzMetin = t => escHtml(t).replace(/\n/g, '<br>');
+const renderMd = t => {
+  if (!window.DOMPurify) return duzMetin(t);
+  try { return DOMPurify.sanitize(marked.parse(t)); } catch { return duzMetin(t); }
+};
 /* Tırnaklar da kaçırılır: bu değerler title="…" gibi özniteliklere de yazılıyor */
 const escHtml = t => String(t)
   .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
@@ -1640,12 +1650,17 @@ function filePart(name, d){
    ═══════════════════════════════════════════════════════════ */
 const sanitizeName = n => n.replace(/[/\\:*?"<>|.]/g,'').trim().slice(0,50) || 'Sohbet';
 
-function saveMsgToDisk(role, text){
-  if (!currentChatFolder) return;
-  fetch(`/api/chats/${encodeURIComponent(currentChatFolder)}/message`, {
-    method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({ role, text })
-  }).catch(()=>{});
+/* Mesajlar diske sırayla yazılır: aynı anda giden istekler sunucuya farklı
+   sırayla ulaşıp conversation.jsonl'de kullanıcı/asistan sırasını bozabiliyordu. */
+let diskKuyrugu = Promise.resolve();
+function saveMsgToDisk(role, text, folder = currentChatFolder){
+  if (!folder) return;
+  diskKuyrugu = diskKuyrugu.then(() =>
+    fetch(`/api/chats/${encodeURIComponent(folder)}/message`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ role, text })
+    }).catch(()=>{})
+  );
 }
 async function loadChatsFromDisk(){
   try {
@@ -2229,13 +2244,34 @@ function aktifSohbetBasligi(){
   const s = sessions[activeSessionIdx];
   return s && s.title && s.title !== '…' ? s.title : '';
 }
-function finalizeFolder(s, folderName){
+/* Sohbetin klasörünü sunucudan ayırır. Aynı başlıkta sohbet varsa sunucu
+   "Ad (2)" gibi benzersiz bir ad verir; eskiden aynı başlıklı iki sohbet tek
+   klasöre yazılıp birbirine karışıyordu. */
+async function finalizeFolder(s, istenen){
+  let folderName;
+  try {
+    const r = await fetch('/api/chats', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ name: istenen })
+    });
+    const d = await r.json();
+    if (!r.ok || !d.name) throw new Error(d.error || r.status);
+    folderName = d.name;
+  } catch {
+    // Sunucu ad ayıramadı: başka bir sohbetle çakışmayacak bir ad üret.
+    folderName = `${sanitizeName(istenen).slice(0, 40)} ${Date.now().toString(36)}`;
+  }
   s.title = folderName; s.id = folderName;
-  currentChatFolder = folderName;
-  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type:'chat_title', title: folderName }));
+  // Başlık beklenirken kullanıcı başka sohbete geçtiyse etkin sohbetin
+  // klasörüne ve Claude sürecine dokunulmaz.
+  const aktif = sessions[activeSessionIdx] === s;
+  if (aktif){
+    currentChatFolder = folderName;
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type:'chat_title', title: folderName }));
+  }
   renderHistory();
-  s.msgs.forEach(m => saveMsgToDisk(m.role, m.text));
-  if (claudeSessionId){
+  s.msgs.forEach(m => saveMsgToDisk(m.role, m.text, folderName));
+  if (aktif && claudeSessionId){
     fetch(`/api/chats/${encodeURIComponent(folderName)}/session`, {
       method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ sessionId: claudeSessionId })
