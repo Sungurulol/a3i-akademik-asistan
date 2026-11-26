@@ -6,12 +6,14 @@
     "start": "node server.js"
   },
   "dependencies": {
+    "@highlightjs/cdn-assets": "11.9.0",
     "@opendataloader/pdf": "^2.5.2",
     "docx": "^9.6.1",
     "dompurify": "^3.4.17",
     "exceljs": "^4.4.0",
     "express": "^4.18.2",
     "html-to-docx": "^1.8.0",
+    "marked": "9.1.6",
     "multer": "^2.2.0",
     "pptxgenjs": "^4.0.1",
     "uuid": "^9.0.0",

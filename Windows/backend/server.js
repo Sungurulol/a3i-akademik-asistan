@@ -144,18 +144,29 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, '../frontend')));
 
-// Claude'un yanıtı ekrana HTML olarak basılmadan önce DOMPurify ile temizlenir
-// (index.html → renderMd). Yanıt, yüklenen bir belge ya da web sayfası
-// yüzünden <img onerror=…> gibi çalıştırılabilir HTML içerebilir; sayfa da
-// WebSocket üzerinden Claude'a komut verebildiği için bu ciddi bir açıktır.
-// Kütüphane CDN'den değil yerelden sunulur.
-let PURIFY_JS = null;
-try { PURIFY_JS = require.resolve('dompurify/dist/purify.min.js'); } catch {
-  console.error('! dompurify bulunamadı — "npm install" çalıştırın. Yanıtlar biçimlendirilmeden gösterilecek.');
+// Arayüzün kullandığı tarayıcı kütüphaneleri CDN'den değil node_modules'tan
+// sunulur: cdnjs'i engelleyen ağlarda (üniversite, kurum) marked yüklenemeyince
+// arayüz hiç açılmıyordu. Sürümler package.json'da sabitlenmiştir.
+//  - marked: Markdown → HTML
+//  - highlight.js: kod bloklarını renklendirme
+//  - DOMPurify: Claude'un yanıtı ekrana basılmadan önce temizlenir
+//    (index.html → renderMd). Yanıt, yüklenen bir belge ya da web sayfası
+//    yüzünden <img onerror=…> gibi çalıştırılabilir HTML içerebilir; sayfa da
+//    WebSocket üzerinden Claude'a komut verebildiği için bu ciddi bir açıktır.
+const VENDOR = {
+  'marked.min.js':    'marked/marked.min.js',
+  'highlight.min.js': '@highlightjs/cdn-assets/highlight.min.js',
+  'purify.min.js':    'dompurify/dist/purify.min.js',
+};
+const VENDOR_PATHS = {};
+for (const [ad, modul] of Object.entries(VENDOR)) {
+  try { VENDOR_PATHS[ad] = require.resolve(modul); }
+  catch { console.error(`! ${modul} bulunamadı — "npm install" çalıştırın. Yanıtlar biçimlendirilmeden gösterilebilir.`); }
 }
-app.get('/vendor/purify.min.js', (req, res) => {
-  if (!PURIFY_JS) return res.status(404).end();
-  res.type('application/javascript').sendFile(PURIFY_JS);
+app.get('/vendor/:file', (req, res) => {
+  const p = Object.hasOwn(VENDOR_PATHS, req.params.file) && VENDOR_PATHS[req.params.file];
+  if (!p) return res.status(404).end();
+  res.type('application/javascript').sendFile(p);
 });
 
 const SKILLS_DIR = path.join(__dirname, '../skills/academic-research-skills');

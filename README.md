@@ -2,7 +2,7 @@
 
 # A³I — Akademik Asistan AI
 
-![version](https://img.shields.io/badge/version-3.2.1-blue?style=flat-square)
+![version](https://img.shields.io/badge/version-3.2.2-blue?style=flat-square)
 ![license](https://img.shields.io/badge/license-CC%20BY--NC%204.0-gray?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgray?style=flat-square)
 ![claude](https://img.shields.io/badge/built%20on-Claude%20Code-orange?style=flat-square)
@@ -193,6 +193,11 @@ PDF export      → Chrome/Chromium (Edge on Windows if Chrome is missing), from
 ---
 
 ## Changelog
+
+### v3.2.2
+
+- The UI no longer downloads libraries from the internet (cdnjs); the Markdown and code-highlighting libraries are served by A³I itself. Fixes the UI not opening at all on university/corporate networks that block cdnjs
+- If these libraries fail to load for any reason, the UI shows replies as plain text instead of breaking
 
 ### v3.2.1
 

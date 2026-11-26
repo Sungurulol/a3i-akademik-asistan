@@ -16,8 +16,9 @@
   document.documentElement.setAttribute('data-theme', t);
 })();
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<!-- Yerelden sunulur (server.js → /vendor): CDN'i engelleyen ağlarda da çalışsın. -->
+<script src="/vendor/marked.min.js"></script>
+<script src="/vendor/highlight.min.js"></script>
 <script src="/vendor/purify.min.js"></script>
 <style>
 /* ═══════════════════════════════════════════════════════════
@@ -1170,7 +1171,11 @@ const isPinned = id => pinned.includes(id);
 /* ═══════════════════════════════════════════════════════════
    5 — MARKDOWN
    ═══════════════════════════════════════════════════════════ */
-const renderer = new marked.Renderer();
+/* marked yüklenemezse (ör. npm install yarım kaldı) arayüz çökmesin: yanıtlar
+   düz metin olarak gösterilir. Eskiden burada atılan hata betiğin geri
+   kalanını durdurup sayfayı tamamen kullanılamaz bırakıyordu. */
+const MARKED_VAR = typeof marked !== 'undefined';
+const renderer = MARKED_VAR ? new marked.Renderer() : {};
 renderer.heading = (text, level) => `<h${level}>${text}</h${level}>`;
 renderer.strong = t => `<strong>${t}</strong>`;
 renderer.em = t => `<em>${t}</em>`;
@@ -1188,7 +1193,7 @@ renderer.code = (code, lang) => {
 /* Geniş tablolar sayfayı yatay kaydırmasın — kendi kabında kayar */
 renderer.table = (header, body) =>
   `<div class="table-scroll"><table><thead>${header}</thead><tbody>${body}</tbody></table></div>`;
-marked.setOptions({ renderer, breaks:true, gfm:true });
+if (MARKED_VAR) marked.setOptions({ renderer, breaks:true, gfm:true });
 
 /* marked ham HTML'i ve javascript: bağlantılarını olduğu gibi bırakır. Claude'un
    yanıtı (yüklenen belge ya da web sayfası yüzünden) <img onerror=…> gibi
@@ -1197,7 +1202,7 @@ marked.setOptions({ renderer, breaks:true, gfm:true });
    güvenilmez, metin düz gösterilir. */
 const duzMetin = t => escHtml(t).replace(/\n/g, '<br>');
 const renderMd = t => {
-  if (!window.DOMPurify) return duzMetin(t);
+  if (!MARKED_VAR || !window.DOMPurify) return duzMetin(t);
   try { return DOMPurify.sanitize(marked.parse(t)); } catch { return duzMetin(t); }
 };
 /* Tırnaklar da kaçırılır: bu değerler title="…" gibi özniteliklere de yazılıyor */

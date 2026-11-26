@@ -2,7 +2,7 @@
 
 # A³I — Akademik Asistan AI
 
-![versiyon](https://img.shields.io/badge/versiyon-3.2.1-blue?style=flat-square)
+![versiyon](https://img.shields.io/badge/versiyon-3.2.2-blue?style=flat-square)
 ![lisans](https://img.shields.io/badge/lisans-CC%20BY--NC%204.0-gray?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgray?style=flat-square)
 ![claude](https://img.shields.io/badge/Claude%20Code%20üzerine-kurulu-orange?style=flat-square)
@@ -193,6 +193,11 @@ PDF çıktısı       → Chrome/Chromium (Windows'ta yoksa Edge) ile HTML'den
 ---
 
 ## Sürüm Notları
+
+### v3.2.2
+
+- Arayüz artık internetten (cdnjs) kütüphane indirmiyor; Markdown ve kod renklendirme kütüphaneleri A³I'nın kendisinden yükleniyor. cdnjs'i engelleyen üniversite/kurum ağlarında arayüzün hiç açılmaması düzeltildi
+- Bu kütüphaneler bir nedenle yüklenemezse arayüz çökmek yerine yanıtları düz metin olarak gösteriyor
 
 ### v3.2.1
 
