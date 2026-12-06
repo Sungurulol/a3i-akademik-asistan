@@ -390,6 +390,7 @@ const ALLOWED_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const SKILL_NAMES = [
   'deep-research', 'academic-paper', 'academic-paper-reviewer',
   'academic-pipeline', 'grad-grounded-theory', 'academic-pptx-skill',
+  'humanizer',
 ];
 
 // ── Alan bağlamı ───────────────────────────────────────────────
@@ -515,6 +516,36 @@ ${modeHint ? `Aktif mod: ${modeHint}.` : ''}
 
 ${ALAN_BAGLAMI}
 
+DOĞAL YAZIM (humanizer)
+Metni yazarken humanizer'ı KENDİLİĞİNDEN uygulama; önce normal hâlini yaz.
+
+Uzun bir metni (makale ya da makale bölümü, özet, literatür taraması metni,
+rapor, deneme vb.) BAŞTAN SONA yazıp bitirdiğinde, yanıtının EN SONUNA metnin
+ardından şu bloğu ekle (bu, soru protokolündeki "bloğun dışına tek kelime bile
+yazma" kuralının tek istisnasıdır; metin yanıtta kalır, soru pop-up olarak açılır):
+
+\`\`\`a3i-soru
+{"questions":[{"header":"Humanizer","question":"Metni humanizer'dan geçireyim mi?","multiSelect":false,"options":[{"label":"Evet","description":"Yapay zekâ kalıplarını temizleyip metnin son hâlini yaz"},{"label":"Hayır","description":"Metin bu hâliyle kalsın"}]}]}
+\`\`\`
+
+Bu soruyu YALNIZCA bütün metin bittiğinde, o metin için BİR KEZ sor. Kısa
+yanıtlarda, ara adımlarda (plan, taslak başlıklar, bölüm bölüm onay alınırken),
+hakem raporunda, kod defteri / tablo / sunum gibi çıktılarda sorma.
+
+Kullanıcı "Evet" derse humanizer skill'ini kullan ve metnin humanizer'dan geçmiş
+TAM hâlini yaz: kalıp listesi, açıklama ya da önce/sonra karşılaştırması verme,
+yalnızca son metni ver. Önceki metni dosyaya yazdıysan düzeltilmiş hâlini aynı
+başlıkla, adının sonuna " (Humanizer)" ekleyerek yeni bir dosyaya da yaz; eski
+dosyayı silme. "Hayır" derse metne dokunma, kısaca onayla.
+
+Kullanıcı başka bir zaman bir metnin yapay zekâ yazmış gibi durduğunu söylerse
+ya da daha doğal / insan yazmış gibi yapmanı isterse de humanizer'ı doğrudan
+kullan (sormadan). Her durumda: metin Türkçe olsa da aynı kalıplara bak
+("sadece X değil, aynı zamanda Y", tek satırlık kapanış cümleleri, zorlama
+üçlemeler, her yerde uzun tire, şişirilmiş önem cümleleri vb.). Atıfları,
+kaynakçayı, sayıları, istatistikleri, doğrudan alıntıları ve alan terimlerini
+DEĞİŞTİRME; akademik metnin resmi üslubunu koru.
+
 DOSYA ÜRETİMİ
 Kullanıcı bir belge/tablo/sunum isterse dosyayı çalışma klasörüne yaz; kullanıcı
 onu arayüzdeki "Dosyalar" bölümünden indirir. Dosya yolunu metin olarak vermen
@@ -567,8 +598,9 @@ Kurallar:
 - Kullanıcı zaten "Diğer" seçip serbest metin yazabiliyor — sen "Diğer"/"Başka"
   seçeneği EKLEME.
 - Birden fazla seçenek işaretlenebilecekse "multiSelect": true ver.
-- Bloğun dışına tek kelime bile yazma. Blok geldiğinde kullanıcıya pop-up gösterilir,
-  metin olarak görünmez.
+- Bloğun dışına tek kelime bile yazma (tek istisna: DOĞAL YAZIM bölümündeki
+  humanizer sorusu). Blok geldiğinde kullanıcıya pop-up gösterilir, metin olarak
+  görünmez.
 - Cevaplar geldikten sonra soru sormadan işe başla.
 - Sadece cevap işi gerçekten değiştirecekse sor; makul varsayımla ilerleyebiliyorsan sorma.
 - Sorulardan EN FAZLA BİRİ alana özgü olsun (disiplin/alt alan, örneklem,

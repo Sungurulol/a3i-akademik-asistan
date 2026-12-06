@@ -2,7 +2,7 @@
 
 # A³I — Akademik Asistan AI
 
-![versiyon](https://img.shields.io/badge/versiyon-3.2.2-blue?style=flat-square)
+![versiyon](https://img.shields.io/badge/versiyon-3.3.0-blue?style=flat-square)
 ![lisans](https://img.shields.io/badge/lisans-CC%20BY--NC%204.0-gray?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgray?style=flat-square)
 ![claude](https://img.shields.io/badge/Claude%20Code%20üzerine-kurulu-orange?style=flat-square)
@@ -193,6 +193,13 @@ PDF çıktısı       → Chrome/Chromium (Windows'ta yoksa Edge) ile HTML'den
 ---
 
 ## Sürüm Notları
+
+### v3.3.0
+
+- Yeni skill: **[humanizer](https://github.com/blader/humanizer)**. Asistan uzun bir metni (makale, özet, rapor…) yazıp bitirince "Metni humanizer'dan geçireyim mi?" diye sorar; **Evet** derseniz metnin yapay zekâ kalıplarından (zorlama "sadece X değil, Y" karşıtlıkları, tek satırlık kapanışlar, zorlama üçlemeler, her yerde uzun tire, şişirilmiş önem cümleleri…) arındırılmış hâlini yazar. Dosya ürettiyse düzeltilmiş hâl "(Humanizer)" ekiyle ayrı bir dosyaya da kaydedilir. Atıflar, sayılar, alıntılar ve alan terimleri korunur
+- "Bu metin yapay zekâ yazmış gibi duruyor", "daha doğal yaz" gibi isteklerde humanizer sormadan doğrudan kullanılır
+- Yanıt yazılırken yukarıdaki metni okumak için yukarı kaydırınca sohbet artık en alta geri atmıyor. Yukarıdayken sağ altta bir ok belirir (yanıt hâlâ yazılıyorsa mavi); tıklayınca en alta iner ve yanıtı yeniden takip eder. Elle en alta inmek de takibi açar
+- Skill kurulumda otomatik indirilir; mevcut kurulumlar güncellemeden sonraki ilk açılışta kurulumu bir kez yeniden çalıştırır, kurulu adımlar atlanır
 
 ### v3.2.2
 
@@ -408,7 +415,7 @@ PDF çıktısı       → Chrome/Chromium (Windows'ta yoksa Edge) ile HTML'den
 
 Bu proje, [Cheng-I Wu](https://github.com/Imbad0202) tarafından geliştirilen ve [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) ile lisanslanan **[Academic Research Skills](https://github.com/Imbad0202/academic-research-skills)** üzerine inşa edilmiştir.
 
-Nitel metodoloji **[grad-grounded-theory](https://github.com/asgard-ai-platform/skills)** skill'inden (Apache-2.0), akademik sunum yapısı ise Gabberflast tarafından geliştirilen **[academic-pptx-skill](https://github.com/Gabberflast/academic-pptx-skill)** skill'inden (MIT) gelmektedir.
+Nitel metodoloji **[grad-grounded-theory](https://github.com/asgard-ai-platform/skills)** skill'inden (Apache-2.0), akademik sunum yapısı ise Gabberflast tarafından geliştirilen **[academic-pptx-skill](https://github.com/Gabberflast/academic-pptx-skill)** skill'inden (MIT) gelmektedir. Yapay zekâ yazım kalıplarını temizleme Siqi Chen tarafından geliştirilen **[humanizer](https://github.com/blader/humanizer)** skill'i (MIT) ile yapılmaktadır.
 
 PDF ayrıştırma **[opendataloader-pdf](https://github.com/opendataloader-project/opendataloader-pdf)** (Apache-2.0), PDF onarımı **[pikepdf](https://github.com/pikepdf/pikepdf)** (MPL-2.0), diğer dosya biçimleri ise Microsoft tarafından geliştirilen **[MarkItDown](https://github.com/microsoft/markitdown)** (MIT) ile yapılmaktadır.
 

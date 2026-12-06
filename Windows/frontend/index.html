@@ -640,6 +640,28 @@ button{background:none;border:none;cursor:pointer}
 .act-strong{color:var(--text);font-weight:500;font-variant-numeric:tabular-nums}
 .activity.warn .act-strong,.activity.crit .act-strong{color:inherit}
 
+/* ── En alta in düğmesi ─────────────────────────────────── */
+/* Kullanıcı yukarı kaydırınca sağ altta belirir; --dock-h JS ile ölçülür. */
+.to-bottom{
+  position:absolute;right:28px;bottom:calc(var(--dock-h,132px) + 10px);z-index:25;
+  width:36px;height:36px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  background:var(--chrome-deep);
+  backdrop-filter:blur(26px) saturate(190%);
+  -webkit-backdrop-filter:blur(26px) saturate(190%);
+  border:1px solid var(--line-2);box-shadow:var(--sh-2);
+  color:var(--text-2);cursor:pointer;
+  opacity:0;transform:translateY(8px) scale(.9);pointer-events:none;
+  transition:opacity 160ms ease,transform 160ms ease,color 130ms ease,border-color 130ms ease;
+}
+.to-bottom.on{opacity:1;transform:none;pointer-events:auto}
+.to-bottom:hover{color:var(--text)}
+.to-bottom:active{transform:scale(.92)}
+/* Yanıt yazılmaya devam ederken düğme vurgulu: aşağıda yeni metin var */
+.to-bottom.live{color:var(--accent);border-color:var(--accent-line)}
+.to-bottom svg{width:16px;height:16px;stroke:currentColor;stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-reduced-motion:reduce){ .to-bottom{transition:none} }
+
 /* ── Sürükle-bırak katmanı ──────────────────────────────── */
 .dropzone{
   position:fixed;inset:0;z-index:90;
@@ -899,6 +921,10 @@ button{background:none;border:none;cursor:pointer}
       <span class="act-sep">·</span>
       <span class="act-strong" id="act-tokens">0 token</span>
     </div>
+
+    <button class="to-bottom" id="to-bottom" title="En alta in" aria-label="En alta in">
+      <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
+    </button>
   </main>
 </div>
 
@@ -1969,7 +1995,72 @@ document.getElementById('rename-input').addEventListener('keydown', e => {
 const threadEl = () => document.getElementById('thread');
 function hideWelcome(){ const w = document.getElementById('welcome'); if (w) w.innerHTML = ''; }
 function clearThread(){ threadEl().innerHTML = ''; renderWelcome(); }
-function scrollBottom(){ const s = document.getElementById('scroll'); s.scrollTop = s.scrollHeight; }
+/* Otomatik kaydırma yalnızca kullanıcı sohbetin en altındayken yapılır.
+   Yanıt yazılırken yukarı kaydırılırsa takip bırakılır (okumayı bölmez);
+   sağ alttaki ok düğmesi ya da elle en alta inmek takibi yeniden açar.
+   force: kullanıcının kendi mesajı / sohbet açma gibi her zaman aşağı inilen durumlar. */
+const SCROLL_NEAR = 80;           // en alta bu kadar px yakınsa "altta" sayılır
+let stickBottom = true;
+let lastScrollTop = 0;
+
+function distFromBottom(s){ return s.scrollHeight - s.scrollTop - s.clientHeight; }
+
+function updateToBottomBtn(){
+  const btn = document.getElementById('to-bottom');
+  if (!btn) return;
+  btn.classList.toggle('on', !stickBottom);
+  btn.classList.toggle('live', !stickBottom && isGenerating);
+}
+
+// .scroll'daki CSS smooth kaydırmayı bu işlem için kapatır. Akış sırasında
+// animasyonlu kaydırma kullanıcının yukarı kaydırmasını ezip onu geri çekiyordu.
+function anlik(s, fn){
+  const prev = s.style.scrollBehavior;
+  s.style.scrollBehavior = 'auto';
+  fn();
+  s.style.scrollBehavior = prev;
+}
+
+function scrollBottom(force, smooth){
+  const s = document.getElementById('scroll');
+  if (force) stickBottom = true;
+  if (stickBottom){
+    if (smooth) s.scrollTo({ top:s.scrollHeight, behavior:'smooth' });
+    else anlik(s, () => { s.scrollTop = s.scrollHeight; });
+  }
+  updateToBottomBtn();
+}
+
+(function initScrollFollow(){
+  const s = document.getElementById('scroll');
+  s.addEventListener('scroll', () => {
+    const top = s.scrollTop;
+    if (distFromBottom(s) < SCROLL_NEAR) stickBottom = true;
+    else if (top < lastScrollTop - 4) stickBottom = false;   // yalnızca yukarı hareket takibi bırakır
+    lastScrollTop = top;
+    updateToBottomBtn();
+  }, { passive:true });
+  // Tekerlek/dokunmatik yukarı hareketi: kaydırma animasyonu sürerken bile hemen bırak
+  s.addEventListener('wheel', e => {
+    if (e.deltaY < 0 && distFromBottom(s) > 1){ stickBottom = false; updateToBottomBtn(); }
+  }, { passive:true });
+
+  const btn = document.getElementById('to-bottom');
+  btn.addEventListener('click', () => scrollBottom(true, true));
+  // İmleç düğmenin üstündeyken tekerlek sohbeti kaydırmaya devam etsin
+  btn.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (e.deltaY < 0){ stickBottom = false; updateToBottomBtn(); }
+    anlik(s, () => { s.scrollTop += e.deltaY; });
+  }, { passive:false });
+
+  // Düğme her zaman yazma kutusunun hemen üstünde dursun (kutu büyüyüp küçülebilir)
+  const dock = document.querySelector('.dock');
+  const main = dock.parentElement;
+  const olc = () => main.style.setProperty('--dock-h', dock.offsetHeight + 'px');
+  olc();
+  if (window.ResizeObserver) new ResizeObserver(olc).observe(dock);
+})();
 
 /* Yeni mesaj yaya binerek girer — hız hissi soldan değil aşağıdan gelir */
 function animateIn(el){
@@ -2006,7 +2097,7 @@ function addMessage(role, text){
   if (role === 'assistant') wrap.appendChild(buildActions(text));
   threadEl().appendChild(wrap);
   animateIn(wrap);
-  scrollBottom();
+  scrollBottom(role === 'user');
   return wrap;
 }
 
@@ -2062,6 +2153,7 @@ function finishGroup(){
   document.getElementById('send').disabled = false;
   document.getElementById('stop').classList.remove('on');
   hideActivity();
+  updateToBottomBtn();
 
   if (pendingAsk) openAsk(pendingAsk);
 }
@@ -2323,7 +2415,7 @@ async function loadSession(i, { yenidenCiz = false } = {}){
   });
   threadEl().appendChild(frag);
   renderHistory();
-  scrollBottom();
+  scrollBottom(true);
 }
 
 /* ═══════════════════════════════════════════════════════════
