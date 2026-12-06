@@ -198,6 +198,7 @@ PDF export      → Chrome/Chromium (Edge on Windows if Chrome is missing), from
 
 - New skill: **[humanizer](https://github.com/blader/humanizer)**. After the assistant finishes a long text (paper, abstract, report…) it asks whether to run it through humanizer; on **Yes** it writes a version cleaned of AI writing patterns (forced "not just X but Y" contrasts, one-line closers, forced triads, dashes everywhere, inflated significance…). If it wrote a file, the cleaned version is also saved as a separate file with a "(Humanizer)" suffix. Citations, numbers, quotes and field terms stay unchanged
 - Asking to make a text sound less AI-written or more natural runs humanizer directly, without the question
+- Scrolling up to read earlier text while a reply is being written no longer snaps the chat back to the bottom. While scrolled up, an arrow appears in the bottom-right corner (blue while the reply is still streaming); clicking it jumps to the bottom and resumes following. Scrolling back down by hand also resumes following
 - The skill is downloaded during setup; existing installs re-run setup once on the first launch after the update, skipping steps that are already done
 
 ### v3.2.2

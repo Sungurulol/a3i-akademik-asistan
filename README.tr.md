@@ -198,6 +198,7 @@ PDF çıktısı       → Chrome/Chromium (Windows'ta yoksa Edge) ile HTML'den
 
 - Yeni skill: **[humanizer](https://github.com/blader/humanizer)**. Asistan uzun bir metni (makale, özet, rapor…) yazıp bitirince "Metni humanizer'dan geçireyim mi?" diye sorar; **Evet** derseniz metnin yapay zekâ kalıplarından (zorlama "sadece X değil, Y" karşıtlıkları, tek satırlık kapanışlar, zorlama üçlemeler, her yerde uzun tire, şişirilmiş önem cümleleri…) arındırılmış hâlini yazar. Dosya ürettiyse düzeltilmiş hâl "(Humanizer)" ekiyle ayrı bir dosyaya da kaydedilir. Atıflar, sayılar, alıntılar ve alan terimleri korunur
 - "Bu metin yapay zekâ yazmış gibi duruyor", "daha doğal yaz" gibi isteklerde humanizer sormadan doğrudan kullanılır
+- Yanıt yazılırken yukarıdaki metni okumak için yukarı kaydırınca sohbet artık en alta geri atmıyor. Yukarıdayken sağ altta bir ok belirir (yanıt hâlâ yazılıyorsa mavi); tıklayınca en alta iner ve yanıtı yeniden takip eder. Elle en alta inmek de takibi açar
 - Skill kurulumda otomatik indirilir; mevcut kurulumlar güncellemeden sonraki ilk açılışta kurulumu bir kez yeniden çalıştırır, kurulu adımlar atlanır
 
 ### v3.2.2
