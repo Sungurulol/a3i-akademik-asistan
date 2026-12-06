@@ -246,6 +246,23 @@ echo  academic-pptx-skill indirildi.
 if exist "%TMP_PPTX_DIR%" rmdir /s /q "%TMP_PPTX_DIR%" 2>nul
 :SKIP_PPTX_SKILL
 
+:: Ek skill: humanizer
+if exist "%SKILLS_DIR%\humanizer\SKILL.md" goto SKIP_HUMANIZER_SKILL
+echo  humanizer skill indiriliyor...
+set "TMP_HUMANIZER_DIR=%TEMP%\humanizer-%RANDOM%"
+git clone --depth 1 --quiet https://github.com/blader/humanizer.git "%TMP_HUMANIZER_DIR%"
+if not exist "%TMP_HUMANIZER_DIR%\SKILL.md" (
+  echo  [UYARI] humanizer skill indirilemedi.
+  goto CLEANUP_HUMANIZER_SKILL
+)
+if not exist "%SKILLS_DIR%\humanizer" mkdir "%SKILLS_DIR%\humanizer"
+copy /y "%TMP_HUMANIZER_DIR%\SKILL.md" "%SKILLS_DIR%\humanizer\" >nul
+copy /y "%TMP_HUMANIZER_DIR%\LICENSE" "%SKILLS_DIR%\humanizer\" >nul
+echo  humanizer skill indirildi.
+:CLEANUP_HUMANIZER_SKILL
+if exist "%TMP_HUMANIZER_DIR%" rmdir /s /q "%TMP_HUMANIZER_DIR%" 2>nul
+:SKIP_HUMANIZER_SKILL
+
 :: -- Claude oturumu ------------------------------------------------
 echo.
 call claude auth status <nul >nul 2>&1

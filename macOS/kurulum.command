@@ -277,6 +277,23 @@ else
   rm -rf "$TMP_PPTX_DIR"
 fi
 
+# ── Ek skill: humanizer ──────────────────────
+if [ -f "$SKILLS_DIR/humanizer/SKILL.md" ]; then
+  ok "humanizer skill zaten mevcut"
+else
+  info "humanizer skill indiriliyor..."
+  TMP_HUMANIZER_DIR=$(mktemp -d)
+  if git clone --depth 1 --quiet https://github.com/blader/humanizer.git "$TMP_HUMANIZER_DIR" 2>/dev/null \
+    && [ -f "$TMP_HUMANIZER_DIR/SKILL.md" ]; then
+    mkdir -p "$SKILLS_DIR/humanizer"
+    cp "$TMP_HUMANIZER_DIR/SKILL.md" "$TMP_HUMANIZER_DIR/LICENSE" "$SKILLS_DIR/humanizer/"
+    ok "humanizer skill indirildi"
+  else
+    warn "humanizer skill indirilemedi"
+  fi
+  rm -rf "$TMP_HUMANIZER_DIR"
+fi
+
 # ── Claude oturumu ───────────────────────────
 step "Claude Hesabı"
 if claude auth status &>/dev/null; then

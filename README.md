@@ -2,7 +2,7 @@
 
 # A³I — Akademik Asistan AI
 
-![version](https://img.shields.io/badge/version-3.2.2-blue?style=flat-square)
+![version](https://img.shields.io/badge/version-3.3.0-blue?style=flat-square)
 ![license](https://img.shields.io/badge/license-CC%20BY--NC%204.0-gray?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgray?style=flat-square)
 ![claude](https://img.shields.io/badge/built%20on-Claude%20Code-orange?style=flat-square)
@@ -193,6 +193,11 @@ PDF export      → Chrome/Chromium (Edge on Windows if Chrome is missing), from
 ---
 
 ## Changelog
+
+### v3.3.0
+
+- New skill: **[humanizer](https://github.com/blader/humanizer)**. When asked to make text sound less AI-written or more natural, it removes AI writing patterns (forced "not just X but Y" contrasts, one-line closers, forced triads, dashes everywhere, inflated significance…). Citations, numbers, quotes and field terms stay unchanged
+- The skill is downloaded during setup; existing installs re-run setup once on the first launch after the update, skipping steps that are already done
 
 ### v3.2.2
 
@@ -408,7 +413,7 @@ PDF export      → Chrome/Chromium (Edge on Windows if Chrome is missing), from
 
 This project is built on top of **[Academic Research Skills](https://github.com/Imbad0202/academic-research-skills)** by [Cheng-I Wu](https://github.com/Imbad0202), licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
 
-Qualitative methodology comes from the **[grad-grounded-theory](https://github.com/asgard-ai-platform/skills)** skill (Apache-2.0), and academic presentation structure from **[academic-pptx-skill](https://github.com/Gabberflast/academic-pptx-skill)** by Gabberflast (MIT).
+Qualitative methodology comes from the **[grad-grounded-theory](https://github.com/asgard-ai-platform/skills)** skill (Apache-2.0), and academic presentation structure from **[academic-pptx-skill](https://github.com/Gabberflast/academic-pptx-skill)** by Gabberflast (MIT). AI writing pattern cleanup uses the **[humanizer](https://github.com/blader/humanizer)** skill by Siqi Chen (MIT).
 
 PDF parsing is powered by **[opendataloader-pdf](https://github.com/opendataloader-project/opendataloader-pdf)** (Apache-2.0); PDF repair by **[pikepdf](https://github.com/pikepdf/pikepdf)** (MPL-2.0); other file formats by **[MarkItDown](https://github.com/microsoft/markitdown)** by Microsoft (MIT).
 

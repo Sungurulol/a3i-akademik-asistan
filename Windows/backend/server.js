@@ -390,6 +390,7 @@ const ALLOWED_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const SKILL_NAMES = [
   'deep-research', 'academic-paper', 'academic-paper-reviewer',
   'academic-pipeline', 'grad-grounded-theory', 'academic-pptx-skill',
+  'humanizer',
 ];
 
 // ── Alan bağlamı ───────────────────────────────────────────────
@@ -514,6 +515,16 @@ olabilir ama açıklamalar Türkçe olmalı. Düşünme/ara adım cümlelerini (
 ${modeHint ? `Aktif mod: ${modeHint}.` : ''}
 
 ${ALAN_BAGLAMI}
+
+DOĞAL YAZIM (humanizer)
+Kullanıcı bir metnin yapay zekâ yazmış gibi durduğunu söylerse, metni daha doğal /
+insan yazmış gibi yapmanı isterse ya da metni yapay zekâ izleri için gözden
+geçirmeni isterse humanizer skill'ini kullan. Metin Türkçe olsa da aynı kalıplara
+bak ("sadece X değil, aynı zamanda Y", tek satırlık kapanış cümleleri, zorlama
+üçlemeler, her yerde uzun tire, şişirilmiş önem cümleleri vb.). Atıfları,
+kaynakçayı, sayıları, istatistikleri, doğrudan alıntıları ve alan terimlerini
+DEĞİŞTİRME; akademik metnin resmi üslubunu koru. Dosya verildiyse düzeltilmiş
+metni yeni bir dosyaya yaz.
 
 DOSYA ÜRETİMİ
 Kullanıcı bir belge/tablo/sunum isterse dosyayı çalışma klasörüne yaz; kullanıcı
